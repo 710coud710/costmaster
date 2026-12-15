@@ -39,11 +39,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.Id).HasColumnName("Id");
             b.Property(x => x.ItemId).HasColumnName("Item_id");
             b.Property(x => x.MaterialNo).HasColumnName("material_no").HasMaxLength(50).IsRequired();
-            b.Property(x => x.Weight).HasColumnName("weight").HasPrecision(18, 4);
-            b.Property(x => x.Bom).HasColumnName("bom").HasMaxLength(100);
+            b.Property(x => x.Weight).HasColumnName("weight").HasPrecision(18, 6);
+            b.Property(x => x.Bom).HasColumnName("bom").HasPrecision(18, 6);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
             b.HasIndex(x => x.ItemId);
+            b.HasIndex(x => new { x.ItemId, x.MaterialNo }).IsUnique();
         });
 
         mb.Entity<Station>(b =>
@@ -65,7 +66,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.Id).HasColumnName("Id");
             b.Property(x => x.ItemId).HasColumnName("item_id");
             b.Property(x => x.StationId).HasColumnName("station_id");
-            b.Property(x => x.Time).HasColumnName("time").HasPrecision(10, 2);
+            b.Property(x => x.Time).HasColumnName("time").HasPrecision(10, 4);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
             b.HasIndex(x => new { x.ItemId, x.StationId }).IsUnique();

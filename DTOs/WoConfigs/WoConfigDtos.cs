@@ -24,7 +24,7 @@ public class WoConfigRequest
     [Required]
     public int? StationId { get; set; }
 
-    [Required, Range(0.01, 99999999.99)]
+    [Required, Range(0.0001, 999999.9999)]
     public decimal? Time { get; set; }
 }
 

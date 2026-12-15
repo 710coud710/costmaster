@@ -33,7 +33,7 @@ erDiagram
         int Item_id
         nvarchar material_no
         decimal weight
-        nvarchar bom
+        decimal bom
         datetime update_at
         datetime create_at
     }
@@ -82,9 +82,9 @@ erDiagram
 |---|---|---|---|---|
 | `Id` | INT IDENTITY | PK | Không | Khóa chính |
 | `Item_id` | INT | | Không | `Id` của sản phẩm sử dụng vật tư này (tham chiếu `item.Id`, không đặt FK) |
-| `material_no` | NVARCHAR(50) | | Không | Mã vật tư |
-| `weight` | DECIMAL(18,4) | | Có | Khối lượng |
-| `bom` | NVARCHAR(100) | | Có | Thông tin BOM (Bill of Materials) |
+| `material_no` | NVARCHAR(50) | UNIQUE (`Item_id`, `material_no`) | Không | Mã vật tư (cột `material_item` trong file BOM) |
+| `weight` | DECIMAL(18,6) | | Có | Khối lượng, ≥ 0 (ví dụ `17.2`) |
+| `bom` | DECIMAL(18,6) | | Có | Định mức BOM, ≥ 0 (ví dụ `0.81624`) |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 
@@ -109,7 +109,7 @@ erDiagram
 | `Id` | INT IDENTITY | PK | Không | Khóa chính |
 | `item_id` | INT | | Không | `Id` của sản phẩm (tham chiếu `item.Id`, không đặt FK) |
 | `station_id` | INT | | Không | `Id` của trạm sản xuất (tham chiếu `station.Id`, không đặt FK) |
-| `time` | DECIMAL(10,2) | | Không | Thời gian gia công của item tại trạm (cần thống nhất đơn vị: phút/giây) |
+| `time` | DECIMAL(10,4) | | Không | Thời gian gia công của item tại trạm, đơn vị **phút**, > 0. Lưu đúng giá trị từ file import, không làm tròn |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
@@ -123,9 +123,41 @@ erDiagram
 
 `wo_config` đóng vai trò **bảng trung gian** cho quan hệ N – N giữa `item` và `station`, kèm thêm thông tin `time`.
 
+- Item **có đi qua** trạm ⇔ có bản ghi `wo_config` cho cặp (`item_id`, `station_id`) với `time > 0`.
+- Item **không đi qua** trạm ⇔ không có bản ghi. Không lưu bản ghi có `time = 0`.
+
 Các quan hệ trên chỉ là quan hệ **logic** thông qua cột ID; database không khai báo FOREIGN KEY. Khi xóa `item` / `station`, ứng dụng cần tự kiểm tra hoặc xóa các bản ghi liên quan trong `material_item` / `wo_config`.
 
-## 5. Ghi chú / Đề xuất
+## 5. Nguồn dữ liệu import
+
+### 5.1. File capacity → `item`, `wo_config`
+
+Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`docs/capacity.csv`](../docs/capacity.csv)). Chi tiết API xem [`api.md` – mục 5](./api.md#5-import-capacity-csv).
+
+| Cột trong file | Cột trong database |
+|---|---|
+| `item_no` | `item.Item_no` (khóa để tìm / tạo item) |
+| `dwg_no` | `item.dwg_no` |
+| Mỗi cột trạm (`Metal002` … `Metal024`) | Tên cột = `station.station_code`; giá trị ô = `wo_config.time` (phút) |
+| `no`, `name`, `total_h`, `classify` | Không lưu |
+
+- Ô rỗng hoặc `0` → không có `wo_config` (không có kết nối item – trạm).
+- Ô `> 0` → có `wo_config`, `time` = giá trị ô.
+- `total_h` (giờ) = Σ `wo_config.time` của item ÷ 60, tính được khi cần nên không lưu.
+
+### 5.2. File BOM → `material_item`
+
+Mẫu: [`docs/bom.csv`](../docs/bom.csv). Chi tiết API xem [`api.md` – mục 6](./api.md#6-import-bom-csv). Item phải đã có (từ file capacity).
+
+| Cột trong file | Cột trong database |
+|---|---|
+| `item_no` (+ `dwg_no` để đối chiếu) | Tra `item.Id` → `material_item.Item_id` |
+| `material_item` | `material_item.material_no` |
+| `weight` | `material_item.weight` |
+| `bom` | `material_item.bom` |
+| `qty`, `material_name`, `material_information` | Chưa lưu |
+
+## 6. Ghi chú / Đề xuất
 
 - Cột `Item 3` trong bảng `item` có vẻ là cột mặc định chưa đổi tên, cần làm rõ.
 - Nên đặt **UNIQUE (`item_id`, `station_id`)** trên `wo_config` để tránh cấu hình trùng một item tại cùng một trạm.

@@ -1,4 +1,5 @@
 using costmaster.DTOs.Common;
+using costmaster.DTOs.Import;
 using costmaster.DTOs.Items;
 using costmaster.DTOs.MaterialItems;
 using costmaster.DTOs.Stations;
@@ -33,6 +34,16 @@ public interface IStationService
     Task<StationDto> UpdateAsync(int id, StationRequest req);
     Task<StationDto> SetActiveAsync(int id, bool isActive);
     Task DeleteAsync(int id);
+}
+
+public interface ICapacityImportService
+{
+    Task<CapacityImportResult> ImportAsync(Stream csv, bool dryRun);
+}
+
+public interface IBomImportService
+{
+    Task<BomImportResult> ImportAsync(Stream csv, bool dryRun);
 }
 
 public interface IWoConfigService

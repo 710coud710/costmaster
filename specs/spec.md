@@ -144,8 +144,8 @@ public class MaterialItem : BaseEntity
 {
     public int ItemId { get; set; }
     public string MaterialNo { get; set; } = null!;
-    public decimal? Weight { get; set; }
-    public string? Bom { get; set; }
+    public decimal? Weight { get; set; }   // DECIMAL(18,6)
+    public decimal? Bom { get; set; }      // DECIMAL(18,6), định mức BOM
 
     public Item Item { get; set; } = null!;
 }
@@ -191,7 +191,7 @@ builder.HasIndex(x => x.ItemNo).IsUnique();
 | Bảng | Ràng buộc |
 |---|---|
 | `item` | `Item_no` bắt buộc, tối đa 50 ký tự, **duy nhất** |
-| `material_item` | `Item_id` phải tồn tại; `material_no` bắt buộc; `weight` ≥ 0 |
+| `material_item` | `Item_id` phải tồn tại; `material_no` bắt buộc; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` là số ≥ 0 |
 | `station` | `station_code` bắt buộc, **duy nhất**; `station_name` bắt buộc |
 | `wo_config` | `item_id`, `station_id` phải tồn tại; `time` > 0; cặp (`item_id`, `station_id`) **duy nhất** |
 

@@ -19,6 +19,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
                 NotFoundException => (404, "Not Found", ex.Message),
                 ConflictException => (409, "Conflict", ex.Message),
                 BadRequestException => (400, "Bad Request", ex.Message),
+                BadHttpRequestException bad => (bad.StatusCode, "Bad Request", bad.Message),
                 // 2601/2627: vi phạm unique index trên SQL Server
                 DbUpdateException { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 } }
                     => (409, "Conflict", "Dữ liệu bị trùng (vi phạm ràng buộc duy nhất)."),

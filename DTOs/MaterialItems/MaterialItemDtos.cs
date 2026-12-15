@@ -10,7 +10,7 @@ public class MaterialItemDto
     public string? ItemNo { get; set; }
     public string MaterialNo { get; set; } = null!;
     public decimal? Weight { get; set; }
-    public string? Bom { get; set; }
+    public decimal? Bom { get; set; }
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
 }
@@ -23,11 +23,11 @@ public class MaterialItemRequest
     [Required, StringLength(50, MinimumLength = 1)]
     public string MaterialNo { get; set; } = null!;
 
-    [Range(0, double.MaxValue)]
+    [Range(typeof(decimal), "0", "999999999999.999999")]
     public decimal? Weight { get; set; }
 
-    [StringLength(100)]
-    public string? Bom { get; set; }
+    [Range(typeof(decimal), "0", "999999999999.999999")]
+    public decimal? Bom { get; set; }
 }
 
 public class MaterialItemQuery : QueryParams

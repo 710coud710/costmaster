@@ -28,13 +28,15 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var s = q.Search.Trim();
-            query = query.Where(x => x.MaterialNo.Contains(s) || (x.Bom != null && x.Bom.Contains(s)));
+            query = query.Where(x => x.MaterialNo.Contains(s) || (x.ItemNo != null && x.ItemNo.Contains(s)));
         }
 
         query = q.SortKey switch
         {
             "materialno" => query.OrderByDir(x => x.MaterialNo, q.Desc),
             "weight" => query.OrderByDir(x => x.Weight, q.Desc),
+            "bom" => query.OrderByDir(x => x.Bom, q.Desc),
+            "itemno" => query.OrderByDir(x => x.ItemNo, q.Desc),
             "createat" => query.OrderByDir(x => x.CreateAt, q.Desc),
             "updateat" => query.OrderByDir(x => x.UpdateAt, q.Desc),
             _ => query.OrderByDir(x => x.Id, q.Desc),
@@ -56,6 +58,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     public async Task<MaterialItemDto> CreateAsync(MaterialItemRequest req)
     {
         await EnsureItemExistsAsync(req.ItemId!.Value);
+        await EnsureUniqueAsync(req.ItemId!.Value, req.MaterialNo.Trim(), null);
         var entity = new MaterialItem();
         Apply(entity, req);
         db.MaterialItems.Add(entity);
@@ -68,6 +71,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
         var entity = await db.MaterialItems.FindAsync(id)
                      ?? throw new NotFoundException($"Material item với id = {id} không tồn tại.");
         await EnsureItemExistsAsync(req.ItemId!.Value);
+        await EnsureUniqueAsync(req.ItemId!.Value, req.MaterialNo.Trim(), id);
         Apply(entity, req);
         await db.SaveChangesAsync();
         return await GetByIdAsync(id);
@@ -86,7 +90,13 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
         e.ItemId = r.ItemId!.Value;
         e.MaterialNo = r.MaterialNo.Trim();
         e.Weight = r.Weight;
-        e.Bom = r.Bom?.Trim();
+        e.Bom = r.Bom;
+    }
+
+    private async Task EnsureUniqueAsync(int itemId, string materialNo, int? excludeId)
+    {
+        if (await db.MaterialItems.AnyAsync(m => m.ItemId == itemId && m.MaterialNo == materialNo && m.Id != excludeId))
+            throw new ConflictException($"Item đã có vật tư '{materialNo}'.");
     }
 
     private async Task EnsureItemExistsAsync(int itemId)

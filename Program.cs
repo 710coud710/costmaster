@@ -13,6 +13,8 @@ builder.Services.AddScoped<IItemService, ItemService>();
 builder.Services.AddScoped<IMaterialItemService, MaterialItemService>();
 builder.Services.AddScoped<IStationService, StationService>();
 builder.Services.AddScoped<IWoConfigService, WoConfigService>();
+builder.Services.AddScoped<ICapacityImportService, CapacityImportService>();
+builder.Services.AddScoped<IBomImportService, BomImportService>();
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

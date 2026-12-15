@@ -21,8 +21,8 @@ CREATE TABLE dbo.material_item (
     Id          INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_material_item PRIMARY KEY,
     Item_id     INT            NOT NULL,   -- Id của item (không FK)
     material_no NVARCHAR(50)   NOT NULL,
-    weight      DECIMAL(18,4)  NULL,
-    bom         NVARCHAR(100)  NULL,
+    weight      DECIMAL(18,6)  NULL,
+    bom         DECIMAL(18,6)  NULL,     -- định mức BOM (số)
     create_at   DATETIME       NOT NULL CONSTRAINT DF_material_item_create_at DEFAULT GETUTCDATE(),
     update_at   DATETIME       NULL
 );
@@ -49,7 +49,7 @@ CREATE TABLE dbo.wo_config (
     Id         INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_wo_config PRIMARY KEY,
     item_id    INT           NOT NULL,     -- Id của item (không FK)
     station_id INT           NOT NULL,     -- Id của station (không FK)
-    time       DECIMAL(10,2) NOT NULL,
+    time       DECIMAL(10,4) NOT NULL,     -- phút
     create_at  DATETIME      NOT NULL CONSTRAINT DF_wo_config_create_at DEFAULT GETUTCDATE(),
     update_at  DATETIME      NULL,
     CONSTRAINT UQ_wo_config_item_station UNIQUE (item_id, station_id)
@@ -57,6 +57,29 @@ CREATE TABLE dbo.wo_config (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_wo_config_station_id' AND object_id = OBJECT_ID('dbo.wo_config'))
     CREATE INDEX IX_wo_config_station_id ON dbo.wo_config (station_id);
+GO
+
+-- Nâng cấp DB cũ: material_item.weight DECIMAL(18,4) -> DECIMAL(18,6)
+IF EXISTS (SELECT 1 FROM sys.columns
+           WHERE object_id = OBJECT_ID('dbo.material_item') AND name = 'weight' AND scale <> 6)
+    ALTER TABLE dbo.material_item ALTER COLUMN weight DECIMAL(18,6) NULL;
+GO
+
+-- Nâng cấp DB cũ: material_item.bom NVARCHAR(100) -> DECIMAL(18,6)
+IF EXISTS (SELECT 1 FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
+           WHERE c.object_id = OBJECT_ID('dbo.material_item') AND c.name = 'bom' AND t.name <> 'decimal')
+    ALTER TABLE dbo.material_item ALTER COLUMN bom DECIMAL(18,6) NULL;
+GO
+
+-- Một item không có 2 dòng cùng material_no
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UQ_material_item_item_material' AND object_id = OBJECT_ID('dbo.material_item'))
+    CREATE UNIQUE INDEX UQ_material_item_item_material ON dbo.material_item (Item_id, material_no);
+GO
+
+-- Nâng cấp DB cũ: wo_config.time DECIMAL(10,2) -> DECIMAL(10,4)
+IF EXISTS (SELECT 1 FROM sys.columns
+           WHERE object_id = OBJECT_ID('dbo.wo_config') AND name = 'time' AND scale <> 4)
+    ALTER TABLE dbo.wo_config ALTER COLUMN time DECIMAL(10,4) NOT NULL;
 GO
 
 -- ============================================================
