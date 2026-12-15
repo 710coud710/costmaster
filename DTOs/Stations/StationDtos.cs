@@ -1,0 +1,40 @@
+using System.ComponentModel.DataAnnotations;
+using costmaster.DTOs.Common;
+
+namespace costmaster.DTOs.Stations;
+
+public class StationDto
+{
+    public int Id { get; set; }
+    public string StationCode { get; set; } = null!;
+    public string StationName { get; set; } = null!;
+    public string? Description { get; set; }
+    public bool IsActive { get; set; }
+    public DateTime CreateAt { get; set; }
+    public DateTime? UpdateAt { get; set; }
+}
+
+public class StationRequest
+{
+    [Required, StringLength(50, MinimumLength = 1)]
+    public string StationCode { get; set; } = null!;
+
+    [Required, StringLength(100, MinimumLength = 1)]
+    public string StationName { get; set; } = null!;
+
+    [StringLength(255)]
+    public string? Description { get; set; }
+
+    public bool IsActive { get; set; } = true;
+}
+
+public class StationActiveRequest
+{
+    [Required]
+    public bool? IsActive { get; set; }
+}
+
+public class StationQuery : QueryParams
+{
+    public bool? IsActive { get; set; }
+}

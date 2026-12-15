@@ -1,0 +1,31 @@
+@host = http://localhost:5221
+
+GET {{host}}/api/items
+Accept: application/json
+
+###
+POST {{host}}/api/items
+Content-Type: application/json
+
+{ "itemNo": "ITM-001", "dwgNo": "DWG-1001", "description": "Khung thép A" }
+
+###
+POST {{host}}/api/stations
+Content-Type: application/json
+
+{ "stationCode": "ST-CUT", "stationName": "Trạm cắt", "isActive": true }
+
+###
+POST {{host}}/api/material-items
+Content-Type: application/json
+
+{ "itemId": 1, "materialNo": "MAT-STEEL-02", "weight": 12.5, "bom": "BOM-A1" }
+
+###
+POST {{host}}/api/wo-configs
+Content-Type: application/json
+
+{ "itemId": 1, "stationId": 1, "time": 15.5 }
+
+###
+GET {{host}}/api/wo-configs?itemId=1

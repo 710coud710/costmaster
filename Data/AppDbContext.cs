@@ -1,0 +1,93 @@
+using costmaster.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace costmaster.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+{
+    public DbSet<Item> Items => Set<Item>();
+    public DbSet<MaterialItem> MaterialItems => Set<MaterialItem>();
+    public DbSet<Station> Stations => Set<Station>();
+    public DbSet<WoConfig> WoConfigs => Set<WoConfig>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder builder)
+    {
+        // Lưu UTC; khi đọc ra gắn Kind = Utc để JSON có hậu tố "Z".
+        builder.Properties<DateTime>().HaveConversion<UtcConverter>().HaveColumnType("datetime");
+        builder.Properties<DateTime?>().HaveConversion<UtcConverter>().HaveColumnType("datetime");
+    }
+
+    protected override void OnModelCreating(ModelBuilder mb)
+    {
+        // Không khai báo quan hệ / FK: các cột *_id chỉ lưu Id.
+        mb.Entity<Item>(b =>
+        {
+            b.ToTable("item");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.ItemNo).HasColumnName("Item_no").HasMaxLength(50).IsRequired();
+            b.Property(x => x.DwgNo).HasColumnName("dwg_no").HasMaxLength(50);
+            b.Property(x => x.Description).HasColumnName("description").HasMaxLength(255);
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.HasIndex(x => x.ItemNo).IsUnique();
+        });
+
+        mb.Entity<MaterialItem>(b =>
+        {
+            b.ToTable("material_item");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.ItemId).HasColumnName("Item_id");
+            b.Property(x => x.MaterialNo).HasColumnName("material_no").HasMaxLength(50).IsRequired();
+            b.Property(x => x.Weight).HasColumnName("weight").HasPrecision(18, 4);
+            b.Property(x => x.Bom).HasColumnName("bom").HasMaxLength(100);
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.HasIndex(x => x.ItemId);
+        });
+
+        mb.Entity<Station>(b =>
+        {
+            b.ToTable("station");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.StationCode).HasColumnName("station_code").HasMaxLength(50).IsRequired();
+            b.Property(x => x.StationName).HasColumnName("station_name").HasMaxLength(100).IsRequired();
+            b.Property(x => x.Description).HasColumnName("description").HasMaxLength(255);
+            b.Property(x => x.IsActive).HasColumnName("isactive");
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.HasIndex(x => x.StationCode).IsUnique();
+        });
+
+        mb.Entity<WoConfig>(b =>
+        {
+            b.ToTable("wo_config");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.ItemId).HasColumnName("item_id");
+            b.Property(x => x.StationId).HasColumnName("station_id");
+            b.Property(x => x.Time).HasColumnName("time").HasPrecision(10, 2);
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.HasIndex(x => new { x.ItemId, x.StationId }).IsUnique();
+            b.HasIndex(x => x.StationId);
+        });
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var e in ChangeTracker.Entries<BaseEntity>())
+        {
+            if (e.State == EntityState.Added) e.Entity.CreateAt = now;
+            else if (e.State == EntityState.Modified)
+            {
+                e.Property(x => x.CreateAt).IsModified = false;
+                e.Entity.UpdateAt = now;
+            }
+        }
+        return base.SaveChangesAsync(ct);
+    }
+
+    private class UtcConverter() : ValueConverter<DateTime, DateTime>(
+        v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+}
