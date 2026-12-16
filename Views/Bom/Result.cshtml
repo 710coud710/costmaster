@@ -1,5 +1,4 @@
-@model costmaster.ViewModels.Bom.BomResultViewModel
-@using costmaster.ViewModels.Bom
+﻿@model costmaster.ViewModels.Bom.BomResultViewModel
 @{
     ViewData["Title"] = "Kết quả tính";
     var calculatedAt = Model.Rows.Max(r => r.CalculatedAt);
@@ -18,15 +17,31 @@
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table">
                 <thead>
+                    @* Dòng trên: % từng cột đơn giá, đơn giá nhân công, giá công đoạn từng trạm. *@
+                    <tr>
+                        <th class="sticky-col"></th>
+                        <th></th>
+                        <th class="price-pct">Giá gốc</th>
+                        @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                        {
+                            <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
+                        }
+                        <th></th>
+                        <th class="price-pct">Đơn giá<br />@Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute)/phút</th>
+                        <th></th>
+                        @foreach (var s in Model.Stations)
+                        {
+                            <th class="price-pct num">@Fmt.Money2(s.Cost)</th>
+                        }
+                        <th></th>
+                    </tr>
                     <tr>
                         <th class="sticky-col">Item</th>
                         <th>Mã bản vẽ</th>
-                        @foreach (var tier in BomResultViewModel.PriceTiers)
+                        <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(1PCS)</th>
+                        @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                         {
-                            <th class="price-col">
-                                <div class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</div>
-                                Đơn giá sản xuất tại ADV(VND)<br />(@(tier.Quantity)PCS)
-                            </th>
+                            <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(@(tier.Quantity)PCS)</th>
                         }
                         <th class="price-col">Chi phí NVL<br />(VND)</th>
                         <th class="price-col">Chi phí nhân công<br />(VND)</th>
@@ -45,9 +60,11 @@
                         <tr>
                             <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                             <td class="text-nowrap">@r.DwgNo</td>
-                            @foreach (var tier in BomResultViewModel.PriceTiers)
+                            @{ var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r); }
+                            <td class="num">@Fmt.Money(basePrice)</td>
+                            @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                             {
-                                <td class="num">@Fmt.Money(tier.PriceOf(r.UnitPrice1Pcs))</td>
+                                <td class="num">@Fmt.Money(tier.PriceOf(basePrice))</td>
                             }
                             <td class="num">@Fmt.Money(r.MaterialCost)</td>
                             <td class="num">@Fmt.Money(r.LaborCost)</td>
@@ -68,7 +85,7 @@
             Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
             Chi phí nhân công = Total (phút) × @Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute) VND/phút.
             Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
-            Đơn giá 1PCS (100%) = Chi phí NVL + nhân công + công đoạn; các cột khác = đơn giá 1PCS × % ghi trên tiêu đề; thiếu một chi phí → để trống.
+            Giá gốc = (Chi phí NVL + nhân công + công đoạn) làm tròn trăm đồng; các cột đơn giá = Giá gốc × % ghi trên tiêu đề, làm tròn trăm đồng; thiếu một chi phí → để trống.
             Phân loại để trống cho đến khi có công thức tính.
         </div> *@
     </div>

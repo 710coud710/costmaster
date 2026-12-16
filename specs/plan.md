@@ -129,12 +129,19 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 - [x] Chi phí công đoạn = Σ (`wo_config.time` × `station_cost`) (16/12/2026). Trạm có thời gian mà chưa có giá → để trống + cảnh báo. Test DB local: N33588101 → 133.081,31.
 - [x] **Đơn giá sản xuất tại ADV (VND)** (16/12/2026):
   - [x] 1PCS = Chi phí NVL + Chi phí nhân công + Chi phí công đoạn (mốc **100%**). Thiếu một trong 3 chi phí → để trống.
-  - [x] 2PCS = 1PCS × **97,50%**; 5PCS = 1PCS × **97,50%**; 10PCS = 1PCS × **95,00%**; 20PCS = 1PCS × **95,50%**. Làm tròn theo trăm đồng (xem quy tắc làm tròn bên dưới).
-  - [x] Hiện % của từng cột ngay trên tiêu đề cột (100% / 97.50% / 97.50% / 95.00% / 95.50%).
+  - [x] 2PCS = 1PCS × **97,50%**; 5PCS = 1PCS × **97,50%**; 10PCS = 1PCS × **95,00%**; 20PCS = 1PCS × **95,00%** (sửa từ 95,50%). Làm tròn theo trăm đồng (xem quy tắc làm tròn bên dưới).
+  - [x] Hiện % của từng cột ngay trên tiêu đề cột (100% / 97.50% / 97.50% / 95.00% / 95.00%).
   - [x] Tính khi hiển thị từ 3 chi phí đã lưu (không thêm cột vào `results_cost`); bảng % khai báo một chỗ: `BomResultViewModel.PriceTiers`.
-  - Kiểm tra DB local (trước khi có quy tắc làm tròn): N33588101 → 1PCS 175.183,15; 2/5PCS 170.803,57; 10PCS 166.423,99; 20PCS 167.299,91. Item thiếu Chi phí công đoạn → 5 cột đơn giá để trống. Theo quy tắc làm tròn mới (tính tay): 175.200 / 170.800 / 170.800 / 166.400 / 167.300.
+  - Kiểm tra DB local (trước khi có quy tắc làm tròn): N33588101 → 1PCS 175.183,15; 2/5PCS 170.803,57; 10PCS 166.423,99; 20PCS 167.299,91. Item thiếu Chi phí công đoạn → 5 cột đơn giá để trống. Kết quả hiện tại: xem mục Cột Giá gốc bên dưới.
 - [x] **Quy tắc làm tròn** Chi phí NVL, Chi phí nhân công, Chi phí công đoạn (16/12/2026): làm tròn đến hàng đơn vị VND như `ROUND(x, 0)` của Excel (.5 làm tròn ra xa số 0): 74,920.62 → 74,921. Làm tròn **tổng** của từng chi phí (không làm tròn từng vật tư / từng trạm), trước khi lưu vào `results_cost`; Hàm `BomService.RoundVnd`. Kết quả đã lưu trước đó (2 số lẻ) cần bấm Tính lại.
-- [x] **Quy tắc làm tròn Đơn giá 1PCS – 20PCS** (16/12/2026): làm tròn theo **trăm đồng** như `ROUND(x, -2)` của Excel (50 làm tròn lên): 271,350 → 271,400; 271,349 → 271,300. 1PCS = ROUND(NVL + nhân công + công đoạn, -2); 2/5/10/20PCS = ROUND(1PCS đã làm tròn × %, -2). Hàm `PriceTier.RoundHundred`; chỉ đổi lúc hiển thị, không cần Tính lại.
+- [x] **Quy tắc làm tròn Đơn giá 1PCS – 20PCS** (16/12/2026): làm tròn theo **trăm đồng** như `ROUND(x, -2)` của Excel (50 làm tròn lên): 271,350 → 271,400; 271,349 → 271,300. Giá gốc = ROUND(NVL + nhân công + công đoạn, -2); mỗi cột = ROUND(Giá gốc × %, -2) (xem mục Cột Giá gốc bên dưới). Hàm `PriceTier.RoundHundred`; chỉ đổi lúc hiển thị, không cần Tính lại.
+- [x] **Cột Giá gốc** (16/12/2026):
+  - [x] Thêm cột "Giá gốc" (Đơn giá sản xuất tại ADV(VND) (1PCS)) đứng trước 5 cột đơn giá: Giá gốc = ROUND(NVL + nhân công + công đoạn, -2), giống Excel `=ROUND(SUM($K2718:$M2718),-2)`.
+  - [x] Mỗi cột đơn giá = ROUND(Giá gốc đã làm tròn × %, -2), giống Excel `=ROUND($I$8*$F2718,-2)`. Chốt với người dùng qua item N36691302: tổng 176.153 → Giá gốc 176.200 → 95% = 167.390 → **167.400** (nhân từ tổng chưa làm tròn sẽ ra 167.300, sai).
+  - Đối chiếu server N36691503: NVL 275.689 + nhân công 106.242 + công đoạn 419.869 = 801.800 (tròn trăm sẵn, trùng hợp) → Giá gốc 801.800; 97,5% 781.800; 95% 761.700. 3 chi phí khớp dữ liệu gốc (9 vật tư, 55,45 phút, 9 trạm).
+  - [x] % khai báo trong code: `BomResultViewModel.PriceTiers` (đổi % → sửa danh sách và build lại; đã thử đưa ra `appsettings.json` rồi bỏ theo yêu cầu). 20PCS đổi **95,50% → 95,00%**.
+  - Kiểm tra DB local: N33588101 → Giá gốc 175.200 (tổng 175.183); 1PCS 175.200; 2/5PCS 170.800; 10/20PCS 166.400.
+- [x] **Thêm dòng header phía trên** trang kết quả (16/12/2026), theo mẫu Excel: trên 5 cột đơn giá là % (100.00% … 95.00%), trên cột Giá gốc ghi "Giá gốc", trên Chi phí nhân công ghi "Đơn giá 1,916/phút" (`BomService.LaborRatePerMinute`), trên mỗi cột Metal là `station_cost` (2 số lẻ, `Fmt.Money2`; chưa có giá → trống). Các cột khác để trống. Giữ màu hiện tại (class `price-pct`), người dùng tự chỉnh màu sau. Kiểm tra trên server (chỉ GET): 23 giá trạm khớp bảng `station`, Metal021 trống.
 - [ ] Công thức cột Phân loại.
 - [x] Bỏ ô select "Lựa chọn 1 / 2 / 3" đầu trang BOM (16/12/2026): nghiệp vụ không có lựa chọn, bấm Tính là tính luôn.
 - [x] Chạy `QES_create_tables.sql` trên database server `192.168.4.10` (16/12/2026). Server đã có sẵn 4 bảng kèm dữ liệu nên script chỉ tạo thêm `results_cost`; checksum 4 bảng cũ không đổi.

@@ -206,7 +206,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
 
         var stations = await db.Stations.AsNoTracking()
             .OrderBy(s => s.StationCode)
-            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName))
+            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName, s.StationCost))
             .ToListAsync();
 
         var results = await (

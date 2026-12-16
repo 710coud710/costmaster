@@ -281,13 +281,16 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 
 Chỉ hiện các item vừa tính (theo `itemIds` trên URL, thứ tự như khi gửi); F5 chỉ đọc lại, không tính lại. Item chưa có `results_cost` bị bỏ qua; không còn item nào → về `/Bom` kèm lỗi "Không có kết quả tính cho các item đã chọn.".
 
-Đầu trang: "Kết quả tính", số item và thời điểm tính (giờ Việt Nam), nút **Quay lại BOM**. Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn:
+Đầu trang: "Kết quả tính", số item và thời điểm tính (giờ Việt Nam), nút **Quay lại BOM**. Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
+
+Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (`BomService.LaborRatePerMinute`); `station_cost` (2 số lẻ, trống nếu chưa có giá) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
 
 | Cột | Dữ liệu |
 |---|---|
 | Item | `item.Item_no` (link sang chi tiết Product) |
 | Mã bản vẽ | `item.dwg_no` |
-| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | 1PCS = NVL + nhân công + công đoạn (100%); 2PCS = 1PCS × 97,50%; 5PCS × 97,50%; 10PCS × 95,00%; 20PCS × 95,50%. % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu); **làm tròn theo trăm đồng** như `ROUND(x, -2)` của Excel (271,350 → 271,400): 1PCS = ROUND(tổng 3 chi phí, -2), các cột khác = ROUND(1PCS đã làm tròn × %, -2); thiếu một trong 3 chi phí → để trống. Tỷ lệ khai báo ở `BomResultViewModel.PriceTiers` |
+| Giá gốc — Đơn giá sản xuất tại ADV(VND) (1PCS) | ROUND(NVL + nhân công + công đoạn, -2) — làm tròn trăm đồng, giống Excel `=ROUND(SUM($K:$M),-2)`; phía trên tiêu đề ghi "Giá gốc". Thiếu một trong 3 chi phí → để trống |
+| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | **Làm tròn theo trăm đồng** như `ROUND(x, -2)` của Excel (271,350 → 271,400): mỗi cột = ROUND(Giá gốc đã làm tròn × %, -2), giống Excel `=ROUND($I$8*$F2718,-2)`. Vd. N36691302: tổng 176,153 → Giá gốc 176,200 → 1PCS 176,200 → 97,5% 171,800 → 95% 167,400. Mặc định 100% / 97,50% / 97,50% / 95,00% / 95,00%, % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu). Số cột và % khai báo ở `BomResultViewModel.PriceTiers` |
 | Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
 | Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × 1.916, xem 5.6) |
 | Chi phí công đoạn (VND) | `results_cost.process_cost` (Σ time × giá công đoạn trạm, xem 5.6) |

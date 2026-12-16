@@ -10,8 +10,14 @@ public class BomResultViewModel
     public List<BomResultRowDto> Rows { get; init; } = [];
 
     /// <summary>
-    /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = Đơn giá 1PCS × Percent / 100, làm tròn theo trăm đồng.
-    /// Đơn giá 1PCS (100%) = Chi phí NVL + nhân công + công đoạn. Đổi tỷ lệ chỉ cần sửa danh sách này.
+    /// Giá gốc = ROUND(NVL + nhân công + công đoạn, -2), như Excel =ROUND(SUM($K:$M),-2). Thiếu một chi phí → null.
+    /// </summary>
+    public static decimal? BasePriceOf(BomResultRowDto row) =>
+        row.CostSum is { } s ? PriceTier.RoundHundred(s) : null;
+
+    /// <summary>
+    /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).
+    /// Đổi tỷ lệ chỉ cần sửa danh sách này.
     /// </summary>
     public static readonly IReadOnlyList<PriceTier> PriceTiers =
     [
@@ -19,19 +25,19 @@ public class BomResultViewModel
         new(2, 97.5m),
         new(5, 97.5m),
         new(10, 95m),
-        new(20, 95.5m),
+        new(20, 95m),
     ];
 }
 
-/// <summary>Một cột đơn giá: số lượng (PCS) và tỷ lệ % so với đơn giá 1PCS.</summary>
+/// <summary>Một cột đơn giá: số lượng (PCS) và tỷ lệ % so với giá gốc.</summary>
 public record PriceTier(int Quantity, decimal Percent)
 {
     /// <summary>
-    /// Đơn giá theo tỷ lệ, làm tròn theo trăm đồng: lấy đơn giá 1PCS đã làm tròn × Percent / 100 rồi làm tròn lại
-    /// (như Excel: ROUND(ô 1PCS × %, -2) với ô 1PCS = ROUND(tổng 3 chi phí, -2)). Đơn giá 1PCS trống → trống.
+    /// Đơn giá = ROUND(Giá gốc × Percent / 100, -2), Giá gốc đã làm tròn trăm đồng (<see cref="BomResultViewModel.BasePriceOf"/>).
+    /// Giống Excel =ROUND($I$8*$F2718,-2). Giá gốc trống → trống.
     /// </summary>
-    public decimal? PriceOf(decimal? unitPrice1Pcs) =>
-        unitPrice1Pcs is { } p ? RoundHundred(RoundHundred(p) * Percent / 100m) : null;
+    public decimal? PriceOf(decimal? basePrice) =>
+        basePrice is { } p ? RoundHundred(p * Percent / 100m) : null;
 
     /// <summary>Làm tròn đến trăm đồng như ROUND(x, -2) của Excel, 50 làm tròn lên: 271,350 → 271,400; 271,349 → 271,300.</summary>
     public static decimal RoundHundred(decimal v) => Math.Round(v / 100m, 0, MidpointRounding.AwayFromZero) * 100m;
