@@ -27,7 +27,7 @@ public class BomQuery : QueryParams
     public override int DefaultPageSize => 10;
 }
 
-/// <summary>Kết quả nút Tính: Id các item đã lưu + cảnh báo (item không tính được Chi phí NVL và lý do).</summary>
+/// <summary>Kết quả nút Tính: Id các item đã lưu + cảnh báo (item thiếu chi phí nên không lưu, kèm lý do).</summary>
 public record BomCalcOutcome(List<int> ItemIds, List<string> Warnings);
 
 /// <summary>Một cột trạm trên trang kết quả (Metal002, Metal003...) kèm giá công đoạn (VND/phút, null = chưa có giá).</summary>
@@ -44,8 +44,10 @@ public class BomResultRowDto
     public decimal? ProcessCost { get; set; }
     /// <summary>Tổng 3 chi phí NVL + nhân công + công đoạn (chưa làm tròn trăm đồng); thiếu một trong 3 → null.</summary>
     public decimal? CostSum => MaterialCost + LaborCost + ProcessCost;
-    /// <summary>Thời điểm tính gần nhất (update_at, chưa tính lại thì create_at), UTC.</summary>
+    /// <summary>Thời điểm tính (create_at), UTC.</summary>
     public DateTime CalculatedAt { get; set; }
+    /// <summary>Người tính (create_by).</summary>
+    public string CalculatedBy { get; set; } = null!;
     /// <summary>station Id → time (phút) trong wo_config. Trạm item không đi qua thì không có khóa (hiển thị 0).</summary>
     public Dictionary<int, decimal> Times { get; set; } = [];
     /// <summary>Σ time các trạm của item (phút).</summary>

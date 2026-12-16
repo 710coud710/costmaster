@@ -5,15 +5,16 @@ namespace costmaster.Services.Interfaces;
 
 public interface IBomService
 {
-    /// <summary>Danh sách material_item kèm ItemNo / DWGNo (chỉ đọc): tìm kiếm, sắp xếp, phân trang.</summary>
+    /// <summary>
+    /// Danh sách material_item kèm ItemNo / DWGNo (chỉ đọc) của các item CHƯA tính: tìm kiếm, sắp xếp, phân trang.
+    /// </summary>
     Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q);
 
     /// <summary>
-    /// Tính riêng từng item (dùng toàn bộ material_item của item) và lưu vào results_cost
-    /// (chưa có thì thêm, có rồi thì cập nhật) trong một transaction.
-    /// Chi phí NVL = Σ (giá VND của SKU = material_no, lấy từ store getPriceProduct) × bom.
+    /// Tính riêng từng item (dùng toàn bộ material_item của item) và thêm vào results_cost trong một transaction.
+    /// Mỗi item chỉ tính 1 lần: item đã có kết quả → BadRequestException, không ghi gì.
     /// Item không tồn tại / chưa có vật tư / không gọi được store giá → BadRequestException, không ghi gì.
-    /// Vật tư thiếu giá hoặc BOM → Chi phí NVL của item đó để trống, kèm cảnh báo.
+    /// Item thiếu một trong 3 chi phí → không lưu (vẫn ở trang BOM), kèm cảnh báo; không item nào lưu được → BadRequestException.
     /// </summary>
     Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds);
 

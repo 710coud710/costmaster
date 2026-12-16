@@ -18,14 +18,14 @@
                     <i class="bi bi-search"></i> Kiểm tra file
                 </button>
             </div>
-            <div class="form-text">Bước 1: hệ thống kiểm tra file và hiển thị kết quả dự kiến, chưa ghi dữ liệu.
-                Bước 2: bấm "Xác nhận import" để ghi vào database.</div>
+            <div class="form-text">Bước 1: hệ thống kiểm tra file, báo số dòng hợp lệ hoặc các dòng không hợp lệ; chưa ghi dữ liệu.
+                Bước 2: bấm "Xác nhận import" để lưu dữ liệu.</div>
         </form>
     }
 }
 
 <div class="page-header">
-    <h1>Upload File</h1>
+    <h1>Tải lên file dữ liệu</h1>
 </div>
 
 <ul class="nav nav-tabs" role="tablist">
@@ -49,12 +49,12 @@
     @* ---------- Capacity ---------- *@
     <div class="tab-pane fade card-body @(isBom ? "" : "show active")" id="pane-capacity" role="tabpanel" aria-labelledby="tab-capacity">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-            <h2 class="h6 fw-semibold mb-2">File capacity → Products và công đoạn (thời gian theo trạm)</h2>
+            <h2 class="h6 fw-semibold mb-2">File capacity sheet metal sau khi format dữ liệu theo file mẫu</h2>
             <a asp-action="Sample" asp-route-type="capacity" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-download"></i> Tải file mẫu
             </a>
         </div>
-        <p class="mb-1">Header:</p>
+        @* <p class="mb-1">Header:</p>
         <pre class="bg-light border rounded p-2 small mb-2">no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024</pre>
         <ul class="small mb-0">
             <li>Bắt buộc có cột <code>item_no</code>, <code>dwg_no</code>. Các cột <code>no</code>, <code>name</code>, <code>total_h</code>, <code>classify</code> không được lưu.</li>
@@ -63,19 +63,19 @@
             <li>Ô giao giữa item và trạm: <strong>rỗng hoặc 0</strong> = item không đi qua trạm (xóa công đoạn nếu đang có);
                 <strong>&gt; 0</strong> = thời gian tính bằng <strong>phút</strong> (tối đa 4 chữ số thập phân).</li>
             <li>Giá trị âm, không phải số, hoặc có thời gian ở trạm đang ngưng hoạt động → lỗi.</li>
-        </ul>
+        </ul> *@
         @{ await UploadForm(ImportTypes.Capacity); }
     </div>
 
     @* ---------- BOM ---------- *@
     <div class="tab-pane fade card-body @(isBom ? "show active" : "")" id="pane-bom" role="tabpanel" aria-labelledby="tab-bom">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-            <h2 class="h6 fw-semibold mb-2">File BOM → Vật tư của Products</h2>
+            <h2 class="h6 fw-semibold mb-2">File BOM nguyên vật liệu sau khi format theo file mẫu</h2>
             <a asp-action="Sample" asp-route-type="bom" class="btn btn-sm btn-outline-secondary">
                 <i class="bi bi-download"></i> Tải file mẫu
             </a>
         </div>
-        <p class="mb-1">Header:</p>
+        @* <p class="mb-1">Header:</p>
         <pre class="bg-light border rounded p-2 small mb-2">item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom</pre>
         <ul class="small mb-0">
             <li>Bắt buộc có cột <code>item_no</code>, <code>dwg_no</code>, <code>material_item</code>, <code>weight</code>, <code>bom</code>.
@@ -85,16 +85,16 @@
             <li>File là nguồn dữ liệu chuẩn cho các item có trong file: vật tư mới được tạo, vật tư thay đổi được cập nhật,
                 <strong>vật tư cũ không còn trong file sẽ bị xóa</strong>. Item không có trong file không bị ảnh hưởng.</li>
             <li><code>material_item</code> không được lặp lại trong cùng một item.</li>
-        </ul>
+        </ul> *@
         @{ await UploadForm(ImportTypes.Bom); }
     </div>
 </div>
 
-<div class="small text-muted mt-3">
+@* <div class="small text-muted mt-3">
     <i class="bi bi-info-circle"></i>
     File <code>.csv</code> mã hóa UTF-8, phân cách bằng dấu phẩy, số thập phân dùng dấu chấm (vd. <code>0.5</code>, <code>17.2</code>).
     Toàn bộ file được kiểm tra trước; có bất kỳ lỗi nào thì không có dữ liệu nào được ghi. Số dòng trong thông báo lỗi tính cả dòng header là dòng 1.
-</div>
+</div> *@
 
 @section Scripts {
     <script>

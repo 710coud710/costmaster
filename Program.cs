@@ -19,6 +19,8 @@ builder.Services.AddScoped<IBomImportService, BomImportService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IBomService, BomService>();
 builder.Services.AddScoped<IPriceProductService, PriceProductService>();
+builder.Services.AddScoped<IHistoryService, HistoryService>();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 builder.Services.AddControllersWithViews(o =>
 {
@@ -53,6 +55,7 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 app.UseStaticFiles();
 app.UseRouting();
 
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+// Trang mặc định "/" = BOM. Dashboard (Home/Index) tạm ẩn, vẫn giữ code; mở trực tiếp /Home nếu cần.
+app.MapControllerRoute(name: "default", pattern: "{controller=Bom}/{action=Index}/{id?}");
 
 app.Run();

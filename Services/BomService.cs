@@ -10,14 +10,16 @@ using Microsoft.EntityFrameworkCore;
 namespace costmaster.Services;
 
 /// <summary>Trang Chi tiết BOM (material_item JOIN item) và tính / lưu kết quả vào results_cost.</summary>
-public class BomService(AppDbContext db, IPriceProductService priceProducts) : IBomService
+public class BomService(AppDbContext db, IPriceProductService priceProducts, ICurrentUser currentUser) : IBomService
 {
     public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
     {
         // Nguồn chính là material_item; item chỉ JOIN vào để hiện ItemNo / DWGNo.
+        // Item đã tính (có results_cost) không hiện nữa: NOT EXISTS, dùng unique index UQ_results_cost_item.
         var query =
             from m in db.MaterialItems.AsNoTracking()
             join i in db.Items.AsNoTracking() on m.ItemId equals i.Id
+            where !db.ResultCosts.Any(r => r.ItemId == m.ItemId)
             select new BomRowDto
             {
                 ItemId = i.Id, ItemNo = i.ItemNo, DwgNo = i.DwgNo,
@@ -68,6 +70,14 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
         if (noMaterial.Count > 0)
             throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
 
+        // Mỗi item chỉ tính 1 lần (vd. tab cũ còn mở trang BOM trước khi item được tính).
+        var done = await db.ResultCosts.AsNoTracking().Where(r => ids.Contains(r.ItemId)).Select(r => r.ItemId).ToListAsync();
+        if (done.Count > 0)
+        {
+            var names = items.Where(i => done.Contains(i.Id)).Select(i => i.ItemNo);
+            throw new BadRequestException($"Item đã được tính trước đó: {string.Join(", ", names)} (xem ở Lịch sử tính). Không có dữ liệu nào được tính.");
+        }
+
         // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn từng trạm.
         var times = (await db.WoConfigs.AsNoTracking()
                 .Where(w => ids.Contains(w.ItemId))
@@ -81,33 +91,34 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
         var prices = await LoadPricesAsync();
         var itemNo = items.ToDictionary(i => i.Id, i => i.ItemNo);
         var warnings = new List<string>();
+        var saved = new List<int>();
+        // Cùng một thời điểm / người tính cho cả lượt bấm Tính.
+        var now = DateTime.UtcNow;
+        var user = currentUser.Name;
 
-        await using var tx = await db.Database.BeginTransactionAsync();
-        var existing = await db.ResultCosts.Where(r => ids.Contains(r.ItemId)).ToDictionaryAsync(r => r.ItemId);
         foreach (var id in ids)
         {
             var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, out var problems);
+            // Thiếu chi phí → không lưu, item vẫn ở trang BOM để tính sau khi bổ sung giá / thời gian.
             if (problems.Count > 0)
+            {
                 warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
-            if (existing.TryGetValue(id, out var row))
-            {
-                row.MaterialCost = cost.Material;
-                row.LaborCost = cost.Labor;
-                row.ProcessCost = cost.Process;
-                // Giá trị không đổi thì EF coi là Unchanged → đánh dấu Modified để update_at ghi nhận lần tính lại.
-                db.Entry(row).State = EntityState.Modified;
+                continue;
             }
-            else
+            db.ResultCosts.Add(new ResultCost
             {
-                db.ResultCosts.Add(new ResultCost
-                {
-                    ItemId = id, MaterialCost = cost.Material, LaborCost = cost.Labor, ProcessCost = cost.Process,
-                });
-            }
+                ItemId = id, MaterialCost = cost.Material, LaborCost = cost.Labor, ProcessCost = cost.Process,
+                CreateAt = now, CreateBy = user,
+            });
+            saved.Add(id);
         }
+
+        if (saved.Count == 0)
+            throw new BadRequestException("Không item nào đủ chi phí để lưu, các item vẫn ở trang BOM: " + string.Join(" | ", warnings));
+
+        // Một lần SaveChanges = một transaction; trùng item_id (2 lần Tính cùng lúc) → UNIQUE chặn, không ghi gì.
         await db.SaveChangesAsync();
-        await tx.CommitAsync();
-        return new BomCalcOutcome(ids, warnings);
+        return new BomCalcOutcome(saved, warnings);
     }
 
     /// <summary>
@@ -213,7 +224,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
             from r in db.ResultCosts.AsNoTracking()
             join i in db.Items.AsNoTracking() on r.ItemId equals i.Id
             where ids.Contains(r.ItemId)
-            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.UpdateAt })
+            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.CreateBy })
             .ToListAsync();
 
         var times = (await db.WoConfigs.AsNoTracking()
@@ -230,7 +241,8 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
             {
                 ItemId = r.ItemId, ItemNo = r.ItemNo, DwgNo = r.DwgNo,
                 MaterialCost = r.MaterialCost, LaborCost = r.LaborCost, ProcessCost = r.ProcessCost,
-                CalculatedAt = r.UpdateAt ?? r.CreateAt,
+                CalculatedAt = r.CreateAt,
+                CalculatedBy = r.CreateBy,
                 Times = times[id].ToDictionary(w => w.StationId, w => w.Time),
             };
         }).ToList();

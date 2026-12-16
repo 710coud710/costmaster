@@ -181,19 +181,8 @@ public class ImportController : AppController
         else vm.Capacity = await _capacity.ImportAsync(stream, dryRun);
     }
 
-    private static string Summary(ImportPreviewViewModel vm)
-    {
-        if (vm.Capacity is { } c)
-            return $"Import capacity thành công ({c.TotalRows} dòng). " +
-                   $"Item: tạo {c.Items.Created}, cập nhật {c.Items.Updated}, không đổi {c.Items.Unchanged}. " +
-                   $"Công đoạn: tạo {c.WoConfigs.Created}, cập nhật {c.WoConfigs.Updated}, " +
-                   $"xóa {c.WoConfigs.Deleted}, không đổi {c.WoConfigs.Unchanged}.";
-
-        var b = vm.Bom!;
-        return $"Import BOM thành công ({b.TotalRows} dòng, {b.Items} item). " +
-               $"Vật tư: tạo {b.MaterialItems.Created}, cập nhật {b.MaterialItems.Updated}, " +
-               $"xóa {b.MaterialItems.Deleted}, không đổi {b.MaterialItems.Unchanged}.";
-    }
+    private static string Summary(ImportPreviewViewModel vm) =>
+        $"Import {vm.TypeLabel} thành công: {vm.TotalRows} dòng hợp lệ.";
 }
 
 /// <summary>

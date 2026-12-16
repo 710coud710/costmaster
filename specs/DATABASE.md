@@ -10,7 +10,7 @@ Database gồm 5 bảng, quản lý **sản phẩm (item)**, **vật tư cấu t
 | `material_item` | Vật tư / nguyên liệu cấu thành nên một item (BOM) |
 | `station` | Danh mục trạm / công đoạn sản xuất |
 | `wo_config` | Cấu hình thời gian gia công của một item tại một station |
-| `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item 1 dòng |
+| `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item chỉ tính 1 lần, kết quả cố định |
 
 ## 2. Sơ đồ quan hệ (ERD)
 
@@ -66,8 +66,8 @@ erDiagram
         decimal material_cost
         decimal labor_cost
         decimal process_cost
-        datetime update_at
         datetime create_at
+        nvarchar create_by
     }
 ```
 
@@ -135,10 +135,14 @@ erDiagram
 | `material_cost` | DECIMAL(18,2) | | Có | Chi phí NVL (VND) |
 | `labor_cost` | DECIMAL(18,2) | | Có | Chi phí nhân công (VND) |
 | `process_cost` | DECIMAL(18,2) | | Có | Chi phí công đoạn (VND) |
-| `update_at` | DATETIME | | Có | Lần tính lại gần nhất |
-| `create_at` | DATETIME | | Không | Lần tính đầu tiên |
+| `create_at` | DATETIME | INDEX | Không | Thời điểm tính (UTC). Index `IX_results_cost_create_at` cho Lịch sử tính |
+| `create_by` | NVARCHAR(100) | | Không | Người tính, mặc định `'admin'` (chưa có đăng nhập) |
 
-> Ghi bởi nút **Tính** trên trang BOM (`spec.md` mục 5.6, 5.7): item chưa có dòng → thêm; đã có → cập nhật (kể cả khi giá trị không đổi, để `update_at` ghi nhận lần tính lại). Công thức tính chưa có nên 3 cột chi phí hiện để NULL.
+> Ghi bởi nút **Tính** trên trang BOM (`spec.md` mục 5.6, 5.7). **Mỗi item chỉ tính 1 lần, kết quả cố định**: không có `update_at`, không sửa / xóa trên app. Chỉ lưu item đủ cả 3 chi phí, nên các cột chi phí thực tế luôn có giá trị (cột vẫn cho NULL để giữ tương thích).
+>
+> **Đánh dấu "đã tính" không dùng cột trong `item`:** trang BOM ẩn item đã tính bằng `NOT EXISTS (SELECT 1 FROM results_cost WHERE item_id = …)`, dùng unique index `UQ_results_cost_item` (index seek cho mỗi dòng). Cách này nhanh tương đương một cột cờ trong `item` kể cả khi dữ liệu lớn, mà không phải ghi 2 nơi và không lo cờ lệch với dữ liệu thật.
+>
+> Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`.
 
 ## 4. Quan hệ giữa các bảng (logic, không có ràng buộc FK)
 
@@ -187,7 +191,7 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – m�
 
 ## 6. Ghi chú
 
-- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính.
+- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính (đồng thời dùng để lọc item chưa tính ở trang BOM); INDEX `IX_results_cost_create_at` cho Lịch sử tính.
 - Nên thống nhất cách đặt tên cột (hiện có cả `Item_id` và `item_id`, `Id` và `Item_no`) — ví dụ dùng toàn bộ snake_case chữ thường.
 - Đã có index cho các cột ID tham chiếu: `IX_material_item_Item_id`, `IX_wo_config_station_id`; `wo_config.item_id` dùng index của ràng buộc `UQ_wo_config_item_station`.
 - `create_at` / `update_at` có thể đổi tên thành `created_at` / `updated_at` cho đúng chuẩn; nếu đổi vẫn giữ mặc định `GETUTCDATE()` (UTC).

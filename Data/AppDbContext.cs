@@ -84,8 +84,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.LaborCost).HasColumnName("labor_cost").HasPrecision(18, 2);
             b.Property(x => x.ProcessCost).HasColumnName("process_cost").HasPrecision(18, 2);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
-            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.Property(x => x.CreateBy).HasColumnName("create_by").HasMaxLength(100);
             b.HasIndex(x => x.ItemId).IsUnique();
+            b.HasIndex(x => x.CreateAt);
         });
     }
 

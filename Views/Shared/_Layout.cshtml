@@ -21,7 +21,7 @@
                 <i class="bi bi-list"></i>
             </button>
 
-            <a class="navbar-brand" asp-controller="Home" asp-action="Index">
+            <a class="navbar-brand" asp-controller="Bom" asp-action="Index">
                 <span class="brand-logo">Q</span>
                 <span>QES</span>
             </a>
@@ -50,24 +50,28 @@
 
                 <div class="menu-heading">MAIN MENU</div>
 
-                <a asp-controller="Home" asp-action="Index" class="sidebar-link @Html.ActiveIf("Home")" title="Dashboard">
+                @* <a asp-controller="Home" asp-action="Index" class="sidebar-link @Html.ActiveIf("Home")" title="Dashboard">
                     <i class="bi bi-house-door"></i>
                     <span>Dashboard</span>
+                </a> *@
+                <a asp-controller="Bom" asp-action="Index" class="sidebar-link @Html.ActiveIf("Bom")" title="BOM">
+                    <i class="bi bi-layers"></i>
+                    <span>Ước tính báo giá </span>
                 </a>
                 <a asp-controller="Import" asp-action="Index" class="sidebar-link @Html.ActiveIf("Import")" title="Upload File">
                     <i class="bi bi-cloud-upload"></i>
-                    <span>Upload File</span>
+                    <span>Tải dữ liệu</span>
                 </a>
-                <a asp-controller="Bom" asp-action="Index" class="sidebar-link @Html.ActiveIf("Bom")" title="BOM">
-                    <i class="bi bi-layers"></i>
-                    <span>BOM</span>
+                <a asp-controller="History" asp-action="Index" class="sidebar-link @Html.ActiveIf("History")" title="Lịch sử tính">
+                    <i class="bi bi-clock-history"></i>
+                    <span>Lịch sử tính</span>
                 </a>
-                <a href="#" class="sidebar-link disabled-link" title="QuoteEstimate (chưa có)">
+                @* <a href="#" class="sidebar-link disabled-link" title="QuoteEstimate (chưa có)">
                     <i class="bi bi-file-earmark-text"></i>
                     <span>QuoteEstimate</span>
-                </a>
+                </a> *@
 
-                <div class="menu-heading">MASTER DATA</div>
+                @* <div class="menu-heading">MASTER DATA</div> *@
 
                 <a asp-controller="Items" asp-action="Index" class="sidebar-link @Html.ActiveIf("Items") d-none" title="Products">
                     <i class="bi bi-box-seam"></i>

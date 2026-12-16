@@ -1,15 +1,23 @@
 ﻿@model costmaster.ViewModels.Bom.BomResultViewModel
 @{
     ViewData["Title"] = "Kết quả tính";
-    var calculatedAt = Model.Rows.Max(r => r.CalculatedAt);
+    // Mở từ Lịch sử có thể gồm item tính ở nhiều lần khác nhau → hiện khoảng thời gian.
+    var first = Fmt.Time(Model.Rows.Min(r => r.CalculatedAt));
+    var last = Fmt.Time(Model.Rows.Max(r => r.CalculatedAt));
+    var users = string.Join(", ", Model.Rows.Select(r => r.CalculatedBy).Distinct());
 }
 
 <div class="page-header">
     <div>
         <h1>BẢNG TÍNH GIÁ THÀNH SẢN PHẨM TẤM KIM LOẠI</h1>
-        <div class="text-muted small mt-1">@Model.Rows.Count item · tính lúc @Fmt.Time(calculatedAt)</div>
+        @* <div class="text-muted small mt-1">
+            @Model.Rows.Count item · @(first == last ? $"tính lúc {last}" : $"tính từ {first} đến {last}") · người tính @users
+        </div> *@
     </div>
-    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quay lại BOM</a>
+    <div class="d-flex gap-2">
+        <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> Lịch sử tính</a>
+        @* <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quay lại BOM</a> *@
+    </div>
 </div>
 
 <div class="card">
@@ -60,7 +68,7 @@
                         <tr>
                             <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                             <td class="text-nowrap">@r.DwgNo</td>
-                            @{ var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r); }
+                            @{ var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r.CostSum); }
                             <td class="num">@Fmt.Money(basePrice)</td>
                             @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                             {

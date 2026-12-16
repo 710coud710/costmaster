@@ -58,7 +58,7 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
         foreach (var (code, idx) in stationHeaders)
         {
             if (stationsByCode.TryGetValue(code, out var st)) stationCols.Add(new StationColumn(idx, st.StationCode, st));
-            else errors.Add(new ImportError(1, code, $"Trạm '{code}' không tồn tại trong bảng station."));
+            else errors.Add(new ImportError(1, code, $"Trạm '{code}' không có trong danh sách công đoạn."));
         }
         result.Stations = stationCols.Select(c => c.Code).Distinct().ToList();
 

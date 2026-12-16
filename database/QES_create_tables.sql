@@ -60,7 +60,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_wo_config_station_id' 
     CREATE INDEX IX_wo_config_station_id ON dbo.wo_config (station_id);
 GO
 
--- Kết quả tính chi phí theo item (trang BOM → Tính). Mỗi item 1 dòng, tính lại thì cập nhật.
+-- Kết quả tính chi phí theo item (trang BOM → Tính). Mỗi item chỉ tính 1 lần, kết quả cố định (không cập nhật).
 IF OBJECT_ID('dbo.results_cost') IS NULL
 CREATE TABLE dbo.results_cost (
     Id            INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_results_cost PRIMARY KEY,
@@ -69,9 +69,22 @@ CREATE TABLE dbo.results_cost (
     labor_cost    DECIMAL(18,2) NULL,       -- Chi phí nhân công (VND)
     process_cost  DECIMAL(18,2) NULL,       -- Chi phí công đoạn (VND)
     create_at     DATETIME      NOT NULL CONSTRAINT DF_results_cost_create_at DEFAULT GETUTCDATE(),
-    update_at     DATETIME      NULL,
+    create_by     NVARCHAR(100) NOT NULL CONSTRAINT DF_results_cost_create_by DEFAULT N'admin', -- người tính
     CONSTRAINT UQ_results_cost_item UNIQUE (item_id)
 );
+GO
+
+-- Nâng cấp DB cũ: results_cost chỉ tính 1 lần → bỏ update_at, thêm create_by (dòng cũ nhận 'admin').
+IF COL_LENGTH('dbo.results_cost', 'update_at') IS NOT NULL
+    ALTER TABLE dbo.results_cost DROP COLUMN update_at;
+GO
+IF COL_LENGTH('dbo.results_cost', 'create_by') IS NULL
+    ALTER TABLE dbo.results_cost ADD create_by NVARCHAR(100) NOT NULL
+        CONSTRAINT DF_results_cost_create_by DEFAULT N'admin';
+GO
+-- Lịch sử tính sắp xếp / lọc theo ngày tính.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_results_cost_create_at' AND object_id = OBJECT_ID('dbo.results_cost'))
+    CREATE INDEX IX_results_cost_create_at ON dbo.results_cost (create_at);
 GO
 
 -- Nâng cấp DB cũ: material_item.weight DECIMAL(18,4) -> DECIMAL(18,6)

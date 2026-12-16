@@ -12,8 +12,8 @@ public class BomResultViewModel
     /// <summary>
     /// Giá gốc = ROUND(NVL + nhân công + công đoạn, -2), như Excel =ROUND(SUM($K:$M),-2). Thiếu một chi phí → null.
     /// </summary>
-    public static decimal? BasePriceOf(BomResultRowDto row) =>
-        row.CostSum is { } s ? PriceTier.RoundHundred(s) : null;
+    public static decimal? BasePriceOf(decimal? costSum) =>
+        costSum is { } s ? PriceTier.RoundHundred(s) : null;
 
     /// <summary>
     /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).

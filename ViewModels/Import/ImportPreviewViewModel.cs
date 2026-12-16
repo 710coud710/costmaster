@@ -5,7 +5,7 @@ namespace costmaster.ViewModels.Import;
 /// <summary>Kết quả kiểm tra (dryRun) của file vừa upload.</summary>
 public class ImportPreviewViewModel
 {
-    /// <summary>Số lỗi tối đa hiển thị trong bảng.</summary>
+    /// <summary>Số dòng lỗi tối đa hiển thị.</summary>
     public const int MaxErrorsShown = 500;
 
     public string Type { get; set; } = ImportTypes.Capacity;
@@ -17,6 +17,8 @@ public class ImportPreviewViewModel
     public BomImportResult? Bom { get; set; }
 
     public List<ImportError> Errors => (Capacity as IImportResult ?? Bom)?.Errors ?? new List<ImportError>();
+    /// <summary>Số dòng dữ liệu trong file (không tính dòng tiêu đề và dòng trống).</summary>
+    public int TotalRows => Capacity?.TotalRows ?? Bom?.TotalRows ?? 0;
     public bool HasErrors => Errors.Count > 0;
     public string TypeLabel => ImportTypes.Label(Type);
 }

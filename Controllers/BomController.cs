@@ -56,9 +56,9 @@ public class BomController(IBomService bomService) : AppController
         try
         {
             var done = await bomService.CalculateAsync(ids);
-            Success($"Đã tính {done.ItemIds.Count} item.");
+            Success($"Đã tính và lưu {done.ItemIds.Count} item.");
             if (done.Warnings.Count > 0)
-                Info("Một số chi phí để trống: " + string.Join(" | ", done.Warnings));
+                Info("Chưa lưu (thiếu chi phí, vẫn ở trang BOM): " + string.Join(" | ", done.Warnings));
             // Post / Redirect / Get: F5 trang kết quả chỉ đọc lại, không tính lại.
             return LocalRedirect(ResultUrl(done.ItemIds));
         }
@@ -68,8 +68,8 @@ public class BomController(IBomService bomService) : AppController
         }
         catch (DbUpdateException)
         {
-            // Hai lần Tính cùng lúc cho cùng item mới → vi phạm UNIQUE (item_id); transaction đã rollback.
-            Error("Dữ liệu vừa bị thay đổi bởi thao tác khác, chưa lưu được kết quả. Vui lòng bấm Tính lại.");
+            // Hai lần Tính cùng lúc cho cùng item → vi phạm UNIQUE (item_id); transaction đã rollback.
+            Error("Item vừa được tính ở thao tác khác, chưa lưu được kết quả. Xem ở Lịch sử tính hoặc tải lại trang BOM.");
         }
         return Back();
     }

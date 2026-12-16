@@ -163,6 +163,40 @@ Mục tiêu: tra cứu bảng giá vật tư mà nút Tính dùng cho Chi phí N
 
 **Kiểm tra (16/12/2026):** build 0 lỗi, 0 cảnh báo. Với store thật trên server: 643 dòng, lọc USD 40 dòng, tìm `S20000105` ra 2 dòng có badge "nhiều giá", sắp giá giảm dần, trang vượt quá → trang cuối, màn hình 400px không tràn ngang, không lỗi JS. DB local không có store → hiện thông báo lỗi. Trang BOM sau khi bỏ ô chọn: Chrome headless tick 1 dòng → Tính → sang trang kết quả, không lỗi JS.
 
+### 10. Lịch sử tính + mỗi item chỉ tính 1 lần — ✅ xong
+
+Mục tiêu: xem lại kết quả đã tính; kết quả cố định. Chi tiết: `spec.md` mục 5.6, 5.7, 5.9; `DATABASE.md` 3.5.
+
+- [x] `results_cost`: bỏ `update_at` (chỉ tính 1 lần), thêm `create_by NVARCHAR(100) NOT NULL DEFAULT 'admin'`, thêm index `IX_results_cost_create_at`. Script có khối nâng cấp idempotent cho DB đã có bảng (dòng cũ nhận `'admin'`).
+- [x] Người tính tạm thời: `Services/CurrentUser` luôn trả `admin`; có đăng nhập thì chỉ sửa lớp này.
+- [x] Nút Tính: item đã tính → báo lỗi, không ghi gì; chỉ lưu item **đủ cả 3 chi phí**, item thiếu → không lưu, vẫn ở BOM kèm lý do; không item nào đủ → báo lỗi. Không còn nhánh cập nhật / tính lại.
+- [x] Trang BOM ẩn item đã tính (`NOT EXISTS` trên `results_cost.item_id`).
+- [x] Tab **Lịch sử tính** `/History` (sidebar dưới BOM): mỗi dòng 1 item, Giá gốc + 3 chi phí, ngày tính, người tính; tìm kiếm, lọc ngày (giờ VN), sắp xếp, phân trang; tick nhiều dòng → Xem kết quả; link Xem từng dòng. Không có sửa / xóa / tính lại (đã chốt với người dùng).
+- [x] Trang kết quả: hiện người tính, khoảng thời gian tính (khi gộp nhiều lần), nút Lịch sử tính.
+- [x] Chạy script nâng cấp lên server `192.168.4.10` (16/12/2026, người dùng đồng ý): xóa `update_at`, thêm `create_by` (39 dòng cũ = `admin`), thêm `IX_results_cost_create_at`. Checksum `item`, `material_item`, `station`, `wo_config` và phần còn lại của `results_cost` không đổi. Kiểm tra bằng GET: `/Bom` trống (2 item đều đã tính), `/History` 2 dòng, `/Bom/Result` hiện người tính.
+- [ ] Còn chờ người dùng quyết: 37 dòng `results_cost` trên server trỏ tới item đã bị xóa (do xóa / import lại khi test, item nhận Id mới) — chưa xóa. Cân nhắc lưu thêm `Item_no` vào `results_cost` nếu muốn "1 lần" theo mã item (import lại cùng mã vẫn không tính lại được) và để Lịch sử vẫn hiện khi item bị xóa.
+
+- [x] Dashboard tạm ẩn (16/12/2026): bỏ khỏi sidebar, giữ code (`/Home` vẫn mở trực tiếp được); trang mặc định `/` đổi sang BOM, logo QES và nút ở trang lỗi về BOM.
+
+- [x] Upload File (16/12/2026): trang kiểm tra bỏ thông tin bảng database (số liệu item / wo_config / material_item, cảnh báo xóa). Hợp lệ → "File hợp lệ: N dòng hợp lệ"; lỗi → "X / N dòng dữ liệu không hợp lệ" + bảng Dòng | Thông tin không hợp lệ (gom theo dòng). Thông báo sau import chỉ còn số dòng; lỗi "không tồn tại trong bảng station" → "không có trong danh sách công đoạn". Test DB local (chỉ kiểm tra, không ghi): file đúng 3 dòng; file sai 3/5 dòng lỗi (dòng 3 có 2 lỗi); header sai trạm → báo dòng 1.
+
+**Phương án đánh dấu "đã tính" khi dữ liệu nhiều — không thêm cột vào `item`:**
+
+- Dùng `NOT EXISTS (results_cost.item_id)`. Unique index `UQ_results_cost_item` sẵn có → mỗi dòng BOM là 1 lần index seek (anti-semi-join), nhanh tương đương lọc một cột cờ, kể cả hàng triệu item; COUNT khi phân trang cũng dùng index này.
+- Một nguồn sự thật: không phải ghi 2 bảng trong cùng transaction, không lo cờ lệch (vd. `item` bị import / sửa ở chỗ khác).
+- Khi cần nhiều trạng thái (đang duyệt / đã báo giá...) → thêm `status` vào `results_cost` hoặc bảng báo giá, vẫn không đặt vào `item`.
+- Việc nên làm thêm khi dữ liệu lớn: tìm kiếm `LIKE '%x%'` không dùng được index → nếu chậm thì chuyển sang tìm theo tiền tố hoặc Full-Text Search.
+
+**Giới hạn đã biết:** trang kết quả lấy thời gian trạm và `station_cost` hiện tại, còn 3 chi phí là số đã lưu. Muốn cố định hẳn thì thêm bảng chi tiết lưu thời gian / giá trạm lúc tính (`spec.md` mục 11).
+
+**Kiểm tra (16/12/2026, DB local, store giá giả):** build 0 lỗi, 0 cảnh báo.
+
+- Script chạy 2 lần: lần 2 không đổi gì; `update_at` bị xóa, có `create_by` và `IX_results_cost_create_at`; checksum 4 bảng cũ không đổi.
+- Tính ZZTEST-A (đủ) + ZZTEST-B (thiếu giá) → chỉ lưu ZZTEST-A (`create_by = admin`), thông báo "Chưa lưu … ZZMAT-NOPRICE chưa có giá"; BOM còn ZZTEST-B. Tính lại ZZTEST-A → lỗi "đã được tính trước đó", không ghi gì. Chỉ ZZTEST-B → lỗi "Không item nào đủ chi phí", không ghi gì. N33588101 → 9.913 / 32.189 / 133.081.
+- Lịch sử: tìm theo Item / Mã bản vẽ, lọc ngày, sắp xếp, trang vượt quá → trang cuối; biên ngày giờ VN đúng (16/12 00:00 VN thuộc ngày 16, 23:59:59 ngày 15 thuộc ngày 15).
+- Chrome headless: chưa chọn → chặn; chọn tất cả / trạng thái lửng; Xem kết quả → `/Bom/Result?itemIds=34&itemIds=35`; đầu trang kết quả ghi khoảng thời gian và người tính.
+- Dữ liệu test và store giả đã xóa, identity đặt lại; 4 bảng cũ khớp checksum trước khi test.
+
 ## Kết quả kiểm thử (15/12/2026)
 
 - Build: 0 lỗi, 0 cảnh báo.
