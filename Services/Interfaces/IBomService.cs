@@ -10,10 +10,12 @@ public interface IBomService
 
     /// <summary>
     /// Tính riêng từng item (dùng toàn bộ material_item của item) và lưu vào results_cost
-    /// (chưa có thì thêm, có rồi thì cập nhật) trong một transaction. Trả về Id các item đã tính.
-    /// Item không tồn tại hoặc chưa có vật tư → BadRequestException, không ghi gì.
+    /// (chưa có thì thêm, có rồi thì cập nhật) trong một transaction.
+    /// Chi phí NVL = Σ (giá VND của SKU = material_no, lấy từ store getPriceProduct) × bom.
+    /// Item không tồn tại / chưa có vật tư / không gọi được store giá → BadRequestException, không ghi gì.
+    /// Vật tư thiếu giá hoặc BOM → Chi phí NVL của item đó để trống, kèm cảnh báo.
     /// </summary>
-    Task<List<int>> CalculateAsync(IReadOnlyCollection<int> itemIds);
+    Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds);
 
     /// <summary>Kết quả đã lưu của các item (item chưa có results_cost bị bỏ qua), theo thứ tự itemIds.</summary>
     Task<BomResultDto> GetResultAsync(IReadOnlyCollection<int> itemIds);

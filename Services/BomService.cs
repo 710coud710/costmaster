@@ -4,6 +4,7 @@ using costmaster.DTOs.Common;
 using costmaster.Entities;
 using costmaster.Exceptions;
 using costmaster.Services.Interfaces;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace costmaster.Services;
@@ -44,7 +45,7 @@ public class BomService(AppDbContext db) : IBomService
         return sorted.ThenBy(x => x.ItemId).ThenBy(x => x.MaterialItemId).ToPagedAsync(q);
     }
 
-    public async Task<List<int>> CalculateAsync(IReadOnlyCollection<int> itemIds)
+    public async Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds)
     {
         var ids = itemIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -67,11 +68,18 @@ public class BomService(AppDbContext db) : IBomService
         if (noMaterial.Count > 0)
             throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
 
+        // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
+        var prices = await LoadPricesAsync();
+        var itemNo = items.ToDictionary(i => i.Id, i => i.ItemNo);
+        var warnings = new List<string>();
+
         await using var tx = await db.Database.BeginTransactionAsync();
         var existing = await db.ResultCosts.Where(r => ids.Contains(r.ItemId)).ToDictionaryAsync(r => r.ItemId);
         foreach (var id in ids)
         {
-            var cost = Compute(materials[id].ToList());
+            var cost = Compute(materials[id].ToList(), prices, out var problems);
+            if (problems.Count > 0)
+                warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
             if (existing.TryGetValue(id, out var row))
             {
                 row.MaterialCost = cost.Material;
@@ -90,15 +98,61 @@ public class BomService(AppDbContext db) : IBomService
         }
         await db.SaveChangesAsync();
         await tx.CommitAsync();
-        return ids;
+        return new BomCalcOutcome(ids, warnings);
+    }
+
+    /// <summary>
+    /// Bảng giá từ store QES.dbo.getPriceProduct (không tham số, trả về toàn bộ báo giá đã duyệt), gom theo SKU.
+    /// Không gọi được store → BadRequestException (không ghi gì).
+    /// </summary>
+    private async Task<ILookup<string, PriceQuoteDto>> LoadPricesAsync()
+    {
+        try
+        {
+            var rows = await db.Database.SqlQueryRaw<PriceQuoteDto>("EXEC dbo.getPriceProduct").ToListAsync();
+            return rows.Where(r => !string.IsNullOrWhiteSpace(r.SKU))
+                .ToLookup(r => r.SKU!.Trim(), StringComparer.OrdinalIgnoreCase);
+        }
+        catch (SqlException ex)
+        {
+            throw new BadRequestException($"Không lấy được bảng giá (getPriceProduct): {ex.Message.TrimEnd('.')}. Không có dữ liệu nào được tính.");
+        }
     }
 
     /// <summary>
     /// Chi phí của một item từ toàn bộ vật tư của nó.
-    /// TODO: công thức chưa có (bổ sung sau) → tạm để trống (NULL) cả 3 chi phí.
+    /// Chi phí NVL = Σ Price(SKU = material_no) × bom, làm tròn 2 chữ số.
+    /// Chỉ cần một vật tư thiếu BOM, chưa có giá, giá không phải VND hoặc có nhiều giá khác nhau
+    /// → Chi phí NVL để trống (không hiện con số sai), lý do trả về qua <paramref name="problems"/>.
+    /// Chi phí nhân công / công đoạn: TODO công thức (bổ sung sau) → NULL.
     /// </summary>
-    private static (decimal? Material, decimal? Labor, decimal? Process) Compute(List<MaterialItem> materials)
-        => (null, null, null);
+    private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
+        List<MaterialItem> materials, ILookup<string, PriceQuoteDto> prices, out List<string> problems)
+    {
+        problems = [];
+        decimal total = 0;
+        foreach (var m in materials)
+        {
+            var sku = m.MaterialNo.Trim();
+            var quotes = prices[sku].ToList();
+            if (m.Bom is null) { problems.Add($"{sku} chưa có BOM"); continue; }
+            if (quotes.Count == 0) { problems.Add($"{sku} chưa có giá"); continue; }
+
+            var other = quotes.Select(q => q.Currency?.Trim() ?? "")
+                .FirstOrDefault(c => !c.Equals("VND", StringComparison.OrdinalIgnoreCase));
+            if (other is not null)
+            { problems.Add($"{sku} có giá bằng {(other == "" ? "(trống)" : other)}, chưa quy đổi VND"); continue; }
+
+            var distinct = quotes.Where(q => q.Price is not null).Select(q => q.Price!.Value).Distinct().ToList();
+            if (distinct.Count == 0) { problems.Add($"{sku} chưa có giá"); continue; }
+            if (distinct.Count > 1) { problems.Add($"{sku} có {distinct.Count} giá khác nhau"); continue; }
+
+            total += distinct[0] * m.Bom.Value;
+        }
+
+        decimal? material = problems.Count == 0 ? Math.Round(total, 2, MidpointRounding.AwayFromZero) : null;
+        return (material, null, null);
+    }
 
     public async Task<BomResultDto> GetResultAsync(IReadOnlyCollection<int> itemIds)
     {

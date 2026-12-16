@@ -261,7 +261,11 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 
 - Trình duyệt chặn và báo khi chưa tick dòng nào ("Vui lòng chọn ít nhất 1 dòng.") hoặc chưa chọn lựa chọn ("Vui lòng chọn một lựa chọn trước khi bấm Tính."); server kiểm tra lại cả hai.
 - Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
-- Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem), rồi lưu vào `results_cost` trong một transaction: chưa có dòng → thêm; có rồi → cập nhật (`update_at` = lúc tính lại). **Công thức chưa có** (bổ sung sau) → 3 chi phí hiện lưu NULL.
+- Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem), rồi lưu vào `results_cost` trong một transaction: chưa có dòng → thêm; có rồi → cập nhật (`update_at` = lúc tính lại).
+- **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn 2 chữ số. `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
+  - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó để trống (NULL), các item khác vẫn tính; trang kết quả hiện thông báo liệt kê item và lý do.
+  - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
+- Chi phí nhân công / công đoạn: **công thức chưa có** (bổ sung sau) → lưu NULL.
 - Thành công → thông báo "Đã tính N item." và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi; ô chọn giữ lựa chọn vừa dùng. `returnUrl` không phải URL nội bộ → về `/Bom`.
 - Hai lần Tính cùng lúc cho cùng item mới (vi phạm UNIQUE) → rollback, báo "Dữ liệu vừa bị thay đổi bởi thao tác khác...".
 - Các lựa chọn của ô chọn hiện là **giá trị mẫu** (Lựa chọn 1 / 2 / 3), khai báo một chỗ: `BomCalcOptions` trong `ViewModels/Bom/BomIndexViewModel.cs`; giá trị chưa được lưu.
@@ -278,7 +282,7 @@ Chỉ hiện các item vừa tính (theo `itemIds` trên URL, thứ tự như kh
 | Item | `item.Item_no` (link sang chi tiết Product) |
 | Mã bản vẽ | `item.dwg_no` |
 | Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | Để trống — công thức bổ sung sau |
-| Chi phí NVL (VND) | `results_cost.material_cost` |
+| Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
 | Chi phí nhân công (VND) | `results_cost.labor_cost` |
 | Chi phí công đoạn (VND) | `results_cost.process_cost` |
 | Phân loại | Để trống — công thức bổ sung sau |
@@ -479,7 +483,7 @@ Triển khai IIS:
 ## 11. Ngoài phạm vi / Hướng phát triển
 
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
-- Công thức nút **Tính** ở trang BOM (Chi phí NVL / nhân công / công đoạn, các cột Đơn giá 1–20PCS, Phân loại) và các lựa chọn thật cho ô chọn bên cạnh (hiện là giá trị mẫu).
+- Công thức nút **Tính** ở trang BOM (Chi phí nhân công / công đoạn, các cột Đơn giá 1–20PCS, Phân loại) và các lựa chọn thật cho ô chọn bên cạnh (hiện là giá trị mẫu).
 - Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng).
 - Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (khi đó trang BOM có thể thêm cột Material Name).
 - Xuất Excel danh sách Products / Stations.
