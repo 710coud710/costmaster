@@ -330,3 +330,27 @@ html {
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
+
+/* Trang kết quả tính (Bom/Result): bảng rộng cuộn ngang, tiêu đề được xuống dòng, cột Item ghim bên trái */
+.result-table thead th {
+    white-space: normal;
+    text-align: center;
+    vertical-align: middle;
+    min-width: 64px;
+}
+
+    .result-table thead th.price-col {
+        min-width: 120px;
+    }
+
+.result-table .sticky-col {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #fff;
+    box-shadow: inset -1px 0 0 #dee2e6; /* viền phải khi các cột khác cuộn bên dưới */
+}
+
+.result-table thead .sticky-col {
+    background: #f8fafc;
+}

@@ -59,6 +59,20 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_wo_config_station_id' 
     CREATE INDEX IX_wo_config_station_id ON dbo.wo_config (station_id);
 GO
 
+-- Kết quả tính chi phí theo item (trang BOM → Tính). Mỗi item 1 dòng, tính lại thì cập nhật.
+IF OBJECT_ID('dbo.results_cost') IS NULL
+CREATE TABLE dbo.results_cost (
+    Id            INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_results_cost PRIMARY KEY,
+    item_id       INT           NOT NULL,   -- Id của item (không FK)
+    material_cost DECIMAL(18,2) NULL,       -- Chi phí NVL (VND)
+    labor_cost    DECIMAL(18,2) NULL,       -- Chi phí nhân công (VND)
+    process_cost  DECIMAL(18,2) NULL,       -- Chi phí công đoạn (VND)
+    create_at     DATETIME      NOT NULL CONSTRAINT DF_results_cost_create_at DEFAULT GETUTCDATE(),
+    update_at     DATETIME      NULL,
+    CONSTRAINT UQ_results_cost_item UNIQUE (item_id)
+);
+GO
+
 -- Nâng cấp DB cũ: material_item.weight DECIMAL(18,4) -> DECIMAL(18,6)
 IF EXISTS (SELECT 1 FROM sys.columns
            WHERE object_id = OBJECT_ID('dbo.material_item') AND name = 'weight' AND scale <> 6)

@@ -20,6 +20,7 @@ public static class PagingExtensions
         return new PagedResult<T> { Items = items, Page = p.Page, PageSize = p.PageSize, TotalCount = total };
     }
 
-    public static IQueryable<T> OrderByDir<T, TKey>(this IQueryable<T> q, System.Linq.Expressions.Expression<Func<T, TKey>> key, bool desc)
+    /// <summary>Sắp xếp tăng / giảm dần; trả IOrderedQueryable để nối thêm ThenBy (thứ tự phụ).</summary>
+    public static IOrderedQueryable<T> OrderByDir<T, TKey>(this IQueryable<T> q, System.Linq.Expressions.Expression<Func<T, TKey>> key, bool desc)
         => desc ? q.OrderByDescending(key) : q.OrderBy(key);
 }

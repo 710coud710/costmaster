@@ -18,6 +18,9 @@ public static class Fmt
     /// <summary>Số thập phân, dấu chấm, bỏ số 0 thừa: 17.200000 → "17.2". Null → "".</summary>
     public static string Num(decimal? v) => v?.ToString("0.##########", CultureInfo.InvariantCulture) ?? "";
 
+    /// <summary>Tiền (VND): phân cách hàng nghìn bằng dấu phẩy, tối đa 2 số lẻ: 1234567.5 → "1,234,567.5". Null → "".</summary>
+    public static string Money(decimal? v) => v?.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "";
+
     /// <summary>Phút → giờ (÷ 60), làm tròn 4 chữ số để hiển thị.</summary>
     public static string Hours(decimal minutes) => Num(Math.Round(minutes / 60m, 4));
 }

@@ -131,7 +131,4 @@ public class StationsController(IStationService stations) : AppController
     /// <summary>Quay lại danh sách đang xem (giữ search / lọc / trang) nếu returnUrl hợp lệ.</summary>
     private IActionResult BackToList(string? returnUrl) =>
         LocalOrNull(returnUrl) is { } url ? LocalRedirect(url) : RedirectToAction(nameof(Index));
-
-    /// <summary>Chỉ nhận URL nội bộ (chống open redirect / link javascript:), còn lại → null.</summary>
-    private string? LocalOrNull(string? url) => !string.IsNullOrEmpty(url) && Url.IsLocalUrl(url) ? url : null;
 }

@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MaterialItem> MaterialItems => Set<MaterialItem>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<WoConfig> WoConfigs => Set<WoConfig>();
+    public DbSet<ResultCost> ResultCosts => Set<ResultCost>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -71,6 +72,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
             b.HasIndex(x => new { x.ItemId, x.StationId }).IsUnique();
             b.HasIndex(x => x.StationId);
+        });
+
+        mb.Entity<ResultCost>(b =>
+        {
+            b.ToTable("results_cost");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.ItemId).HasColumnName("item_id");
+            b.Property(x => x.MaterialCost).HasColumnName("material_cost").HasPrecision(18, 2);
+            b.Property(x => x.LaborCost).HasColumnName("labor_cost").HasPrecision(18, 2);
+            b.Property(x => x.ProcessCost).HasColumnName("process_cost").HasPrecision(18, 2);
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.UpdateAt).HasColumnName("update_at");
+            b.HasIndex(x => x.ItemId).IsUnique();
         });
     }
 
