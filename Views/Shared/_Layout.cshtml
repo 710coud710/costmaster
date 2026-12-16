@@ -69,17 +69,17 @@
 
                 <div class="menu-heading">MASTER DATA</div>
 
-                <a asp-controller="Items" asp-action="Index" class="sidebar-link @Html.ActiveIf("Items")" title="Products">
+                <a asp-controller="Items" asp-action="Index" class="sidebar-link @Html.ActiveIf("Items") d-none" title="Products">
                     <i class="bi bi-box-seam"></i>
                     <span>Products</span>
                 </a>
-                <a asp-controller="Stations" asp-action="Index" class="sidebar-link @Html.ActiveIf("Stations")" title="Stations">
+                <a asp-controller="Stations" asp-action="Index" class="sidebar-link @Html.ActiveIf("Stations")" title="Danh sách công đoạn">
                     <i class="bi bi-diagram-3"></i>
-                    <span>Stations</span>
+                    <span>Danh sách công đoạn</span>
                 </a>
-                <a asp-controller="PriceProducts" asp-action="Index" class="sidebar-link @Html.ActiveIf("PriceProducts")" title="Price Product">
+                <a asp-controller="PriceProducts" asp-action="Index" class="sidebar-link @Html.ActiveIf("PriceProducts")" title="Bảng giá NVL">
                     <i class="bi bi-tags"></i>
-                    <span>Price Product</span>
+                    <span>Bảng giá NVL</span>
                 </a>
 
             </div>

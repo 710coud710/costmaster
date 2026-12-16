@@ -8,57 +8,22 @@
 }
 
 <div class="page-header">
-    <h1>Stations</h1>
-    <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm Station</a>
+    <h1>Danh sách công đoạn</h1>
+    @* <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm Station</a> *@
 </div>
 
 <div class="card">
     <div class="card-body">
-        @* Tìm kiếm / lọc bằng GET: giữ sắp xếp, về trang 1 *@
-        <form method="get" asp-action="Index" class="row g-2 align-items-end mb-3">
-            <div class="col-md-5">
-                <label for="search" class="form-label small text-muted mb-1">Tìm kiếm</label>
-                <input type="search" id="search" name="search" value="@q.Search" class="form-control"
-                       placeholder="Tìm theo mã, tên hoặc mô tả trạm..." />
-            </div>
-            <div class="col-md-3">
-                <label for="isActive" class="form-label small text-muted mb-1">Trạng thái</label>
-                <select id="isActive" name="isActive" class="form-select" onchange="this.form.submit()">
-                    <option value="">Tất cả</option>
-                    <option value="true" selected="@(q.IsActive == true)">Hoạt động</option>
-                    <option value="false" selected="@(q.IsActive == false)">Ngưng</option>
-                </select>
-            </div>
-            @if (!string.IsNullOrEmpty(q.SortBy))
-            {
-                <input type="hidden" name="sortBy" value="@q.SortBy" />
-                <input type="hidden" name="sortDir" value="@q.SortDir" />
-            }
-            @if (q.PageSize != q.DefaultPageSize)
-            {
-                <input type="hidden" name="pageSize" value="@q.PageSize" />
-            }
-            <div class="col-md-4 d-flex gap-2">
-                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Tìm</button>
-                @if (!string.IsNullOrEmpty(q.Search) || q.IsActive.HasValue)
-                {
-                    <a asp-action="Index" class="btn btn-outline-secondary">Bỏ lọc</a>
-                }
-            </div>
-        </form>
-
         <div class="table-responsive">
             <table class="table table-hover table-sm align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>@Html.SortHeader(state, "Station Code", "stationCode")</th>
-                        <th>@Html.SortHeader(state, "Station Name", "stationName")</th>
-                        <th>Description</th>
+                        <th>@Html.SortHeader(state, "Mã công đoạn", "stationCode")</th>
+                        <th>@Html.SortHeader(state, "Tên công đoạn", "stationName")</th>
+                        @* <th>Description</th> *@
                         <th>Trạng thái</th>
-                        <th class="num">@Html.SortHeader(state, "Giá công đoạn (VND/phút)", "stationCost")</th>
-                        <th class="num">@Html.SortHeader(state, "Số item", "itemCount")</th>
                         <th>@Html.SortHeader(state, "Ngày tạo", "createAt")</th>
-                        <th class="text-end">Thao tác</th>
+                        @* <th class="text-end">Thao tác</th> *@
                     </tr>
                 </thead>
                 <tbody>
@@ -73,7 +38,7 @@
                         <tr>
                             <td class="fw-semibold">@s.StationCode</td>
                             <td>@s.StationName</td>
-                            <td class="text-truncate" style="max-width: 320px;" title="@s.Description">@s.Description</td>
+                            @* <td class="text-truncate" style="max-width: 320px;" title="@s.Description">@s.Description</td> *@
                             <td>
                                 @if (s.IsActive)
                                 {
@@ -84,10 +49,8 @@
                                     <span class="badge bg-secondary">Ngưng</span>
                                 }
                             </td>
-                            <td class="num">@Fmt.Money(s.StationCost)</td>
-                            <td class="num">@s.ItemCount</td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>
-                            <td class="text-end text-nowrap">
+                            @* <td class="text-end text-nowrap">
                                 <a asp-action="Edit" asp-route-id="@s.Id" asp-route-returnUrl="@returnUrl" class="btn btn-sm btn-outline-primary" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </a>
@@ -113,7 +76,7 @@
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </form>
-                            </td>
+                            </td> *@
                         </tr>
                     }
                 </tbody>

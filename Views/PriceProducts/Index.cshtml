@@ -10,8 +10,8 @@
 
 <div class="page-header">
     <div>
-        <h1>Price Product</h1>
-        <div class="text-muted small mt-1">Bảng giá vật tư (báo giá đã duyệt, ưu tiên 1) — đọc trực tiếp từ store <code>getPriceProduct</code>, chỉ xem.</div>
+        <h1>Bảng giá nguyên vật liệu</h1>
+        <div class="text-muted small mt-1">Bảng giá vật tư (báo giá đã duyệt, mức độ ư tiên 1, Lot 1) </div>
     </div>
 </div>
 
@@ -62,8 +62,6 @@
                         <th>@Html.SortHeader(state, "Tên sản phẩm", "productName")</th>
                         <th class="num">@Html.SortHeader(state, "Giá", "price")</th>
                         <th>@Html.SortHeader(state, "Đơn vị tiền", "currency")</th>
-                        <th>@Html.SortHeader(state, "Thuế", "taxRate")</th>
-                        <th class="num">@Html.SortHeader(state, "Lot", "lot")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -100,8 +98,6 @@
                             <td>@p.ProductName</td>
                             <td class="num">@Fmt.Money(p.Price)</td>
                             <td>@p.Currency</td>
-                            <td>@p.TaxRate</td>
-                            <td class="num">@Fmt.Num(p.Lot)</td>
                         </tr>
                     }
                 </tbody>
