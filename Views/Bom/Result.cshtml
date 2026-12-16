@@ -64,7 +64,8 @@
             Cột Metal: thời gian (phút) của item tại từng trạm theo cấu hình công đoạn, không đi qua trạm → 0. Total = tổng các trạm (phút).
             Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
             Chi phí nhân công = Total (phút) × @Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute) VND/phút.
-            Đơn giá, chi phí công đoạn và phân loại để trống cho đến khi có công thức tính.
+            Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
+            Đơn giá và phân loại để trống cho đến khi có công thức tính.
         </div>
     </div>
 </div>

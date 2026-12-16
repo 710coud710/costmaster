@@ -86,7 +86,7 @@ Mục tiêu: chuyển project `costmaster` từ **Web API** sang **MVC** (Razor 
 - [x] Ô chọn + nút **Tính** ở đầu trang (`POST /Bom/Calculate`, hiện chỉ báo "chưa có logic").
 - [x] Menu sidebar **BOM**; thẻ "Vật tư (BOM)" và lối tắt trên Dashboard mở trang BOM.
 - [ ] Logic nút Tính.
-- [ ] Các lựa chọn thật của ô chọn (đang là giá trị mẫu "Lựa chọn 1 / 2 / 3" trong `BomCalcOptions`).
+- [x] ~~Các lựa chọn của ô chọn~~ — bỏ ô chọn (16/12/2026): nghiệp vụ không có lựa chọn, bấm Tính là tính (xem giai đoạn 8).
 
 **Kiểm tra (16/12/2026):** build 0 lỗi, 0 cảnh báo. Số dòng khớp truy vấn LEFT JOIN trong DB. Đã thử phân trang, đổi số dòng, sắp xếp từng cột, tìm kiếm, trang vượt quá → trang cuối. Nút Tính: thiếu token → 400, chưa chọn → báo lỗi, `returnUrl` ngoài → về `/Bom`. Products / Stations giữ kiểu phân trang cũ. Giao diện desktop và màn hình hẹp chụp bằng Chrome và Edge headless.
 
@@ -107,12 +107,12 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 - [x] Gửi lên **danh sách item id**; server lấy **toàn bộ** `material_item` của item đó (kể cả dòng ở trang khác).
 - [x] Ô **chọn tất cả** cho trang hiện tại, có trạng thái lửng.
 - [x] **Không giữ lựa chọn** khi chuyển trang / lọc / quay lại bằng nút Back.
-- [x] "Đã chọn X item (Y dòng)" cạnh nút Tính; chưa chọn dòng hoặc chưa chọn lựa chọn → trình duyệt chặn, server kiểm tra lại.
+- [x] "Đã chọn X item (Y dòng)" cạnh nút Tính; chưa chọn dòng → trình duyệt chặn, server kiểm tra lại.
 
 **Bảng `results_cost` + nút Tính:**
 
 - [x] Bảng `results_cost` (`Id`, `item_id` UNIQUE, `material_cost`, `labor_cost`, `process_cost` DECIMAL(18,2) NULL, `create_at`, `update_at`) trong `QES_create_tables.sql`, entity `ResultCost`, `DATABASE.md`. Mỗi item 1 dòng.
-- [x] `POST /Bom/Calculate` (`option`, `itemIds`, `returnUrl`): kiểm tra item còn tồn tại và có vật tư (sai → báo lỗi, không ghi gì); tối đa 100 item.
+- [x] `POST /Bom/Calculate` (`itemIds`, `returnUrl`): kiểm tra item còn tồn tại và có vật tư (sai → báo lỗi, không ghi gì); tối đa 100 item.
 - [x] Lưu trong một transaction: chưa có dòng → thêm, có rồi → cập nhật (`update_at` luôn được ghi nhận). Lỗi UNIQUE do 2 lần Tính đồng thời → báo lỗi.
 - [x] Post / Redirect / Get sang `GET /Bom/Result?itemIds=...`.
 
@@ -125,9 +125,10 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 
 - [x] Chi phí NVL = Σ giá (store `getPriceProduct`, SKU = `material_no`) × `bom` (16/12/2026). Vật tư thiếu giá / BOM, giá không phải VND hoặc SKU nhiều giá → để trống + cảnh báo. Test DB local với store giả: 5/5 trường hợp đúng, store lỗi → không ghi gì.
 - [x] Chi phí nhân công = Σ `wo_config.time` (Total, phút) × 1.916 VND/phút (16/12/2026). Chưa có thời gian công đoạn → để trống + cảnh báo. Test DB local: N33588101 16,8 phút → 32.188,80.
-- [ ] Công thức Chi phí công đoạn (`BomService.Compute`, hiện trả NULL).
+- [x] Thêm `station.station_cost` (giá công đoạn VND/phút, 23 giá trị; Metal021 chưa có giá → NULL), sửa được ở trang Stations. Đã chạy lên DB local và server `192.168.4.10` (16/12/2026), checksum dữ liệu cũ không đổi.
+- [x] Chi phí công đoạn = Σ (`wo_config.time` × `station_cost`) (16/12/2026). Trạm có thời gian mà chưa có giá → để trống + cảnh báo. Test DB local: N33588101 → 133.081,31.
 - [ ] Công thức các cột Đơn giá 1 / 2 / 5 / 10 / 20 PCS và Phân loại (đang để trống; nếu cần lưu thì thêm cột vào `results_cost`).
-- [ ] Các lựa chọn thật của ô select đầu trang (đang là "Lựa chọn 1 / 2 / 3"; giá trị chưa được lưu).
+- [x] Bỏ ô select "Lựa chọn 1 / 2 / 3" đầu trang BOM (16/12/2026): nghiệp vụ không có lựa chọn, bấm Tính là tính luôn.
 - [x] Chạy `QES_create_tables.sql` trên database server `192.168.4.10` (16/12/2026). Server đã có sẵn 4 bảng kèm dữ liệu nên script chỉ tạo thêm `results_cost`; checksum 4 bảng cũ không đổi.
 
 **Kiểm tra (16/12/2026, DB local):** build 0 lỗi, 0 cảnh báo.
@@ -136,6 +137,16 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 - Trang kết quả đủ 35 cột; thời gian từng trạm khớp `wo_config`, Total đúng (16.8 và 4.75). F5 không tạo dòng mới; tính lại vẫn 1 dòng / item và `update_at` được cập nhật.
 - Chrome headless qua DevTools (10/10 bước đạt): tick theo nhóm 2 dòng, bỏ tick cả nhóm, chọn tất cả / trạng thái lửng, chặn submit khi chưa chọn, Tính → sang trang kết quả, Back → mất tick, màn hình 400px không tràn ngang.
 - Dữ liệu test (`ZZTEST-BOM` và các dòng `results_cost`) đã xóa; 4 bảng cũ khớp checksum trước khi test.
+
+### 9. Master data Price Product — ✅ xong
+
+Mục tiêu: tra cứu bảng giá vật tư mà nút Tính dùng cho Chi phí NVL. Chi tiết: `spec.md` mục 5.8.
+
+- [x] `IPriceProductService` gọi thẳng store `QES.dbo.getPriceProduct` (dùng chung cho trang tra cứu và `BomService`).
+- [x] Trang `/PriceProducts` (menu MASTER DATA → Price Product): SKU, Tên sản phẩm, Giá, Đơn vị tiền, Thuế, Lot; tìm kiếm, lọc đơn vị tiền, sắp xếp, phân trang trong bộ nhớ; badge "nhiều giá".
+- [x] Không gọi được store → trang hiện thông báo lỗi, không lỗi trắng trang.
+
+**Kiểm tra (16/12/2026):** build 0 lỗi, 0 cảnh báo. Với store thật trên server: 643 dòng, lọc USD 40 dòng, tìm `S20000105` ra 2 dòng có badge "nhiều giá", sắp giá giảm dần, trang vượt quá → trang cuối, màn hình 400px không tràn ngang, không lỗi JS. DB local không có store → hiện thông báo lỗi. Trang BOM sau khi bỏ ô chọn: Chrome headless tick 1 dòng → Tính → sang trang kết quả, không lỗi JS.
 
 ## Kết quả kiểm thử (15/12/2026)
 

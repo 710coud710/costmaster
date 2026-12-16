@@ -11,8 +11,6 @@ namespace costmaster.Controllers;
 /// <summary>Trang Chi tiết BOM (material_item kèm ItemNo / DWGNo), nút Tính và trang kết quả.</summary>
 public class BomController(IBomService bomService) : AppController
 {
-    private const string CalcOptionKey = "BomCalcOption";
-
     /// <summary>Số item tối đa mỗi lần Tính (một trang hiện tối đa 100 dòng).</summary>
     private const int MaxItems = 100;
 
@@ -33,23 +31,15 @@ public class BomController(IBomService bomService) : AppController
             Query = q,
             Rows = result.Items,
             State = ListState.From(q, result),
-            CalcOption = TempData[CalcOptionKey] as string,
         });
     }
 
     // POST /Bom/Calculate — nút "Tính": tính riêng từng item đã chọn, lưu results_cost, sang trang kết quả.
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Calculate(string? option, int[]? itemIds, string? returnUrl)
+    public async Task<IActionResult> Calculate(int[]? itemIds, string? returnUrl)
     {
         IActionResult Back() =>
             LocalOrNull(returnUrl) is { } url ? LocalRedirect(url) : RedirectToAction(nameof(Index));
-
-        if (BomCalcOptions.LabelOf(option) is null)
-        {
-            Error("Vui lòng chọn một lựa chọn trước khi bấm Tính.");
-            return Back();
-        }
-        TempData[CalcOptionKey] = option; // giữ lựa chọn trên ô select khi quay lại trang BOM
 
         var ids = (itemIds ?? []).Where(id => id > 0).Distinct().ToArray();
         if (ids.Length == 0)

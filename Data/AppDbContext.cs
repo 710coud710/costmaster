@@ -56,6 +56,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.StationName).HasColumnName("station_name").HasMaxLength(100).IsRequired();
             b.Property(x => x.Description).HasColumnName("description").HasMaxLength(255);
             b.Property(x => x.IsActive).HasColumnName("isactive");
+            b.Property(x => x.StationCost).HasColumnName("station_cost").HasPrecision(18, 6);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
             b.HasIndex(x => x.StationCode).IsUnique();

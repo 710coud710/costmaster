@@ -1,16 +1,16 @@
 using costmaster.Data;
 using costmaster.DTOs.Bom;
 using costmaster.DTOs.Common;
+using costmaster.DTOs.PriceProducts;
 using costmaster.Entities;
 using costmaster.Exceptions;
 using costmaster.Services.Interfaces;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace costmaster.Services;
 
 /// <summary>Trang Chi tiết BOM (material_item JOIN item) và tính / lưu kết quả vào results_cost.</summary>
-public class BomService(AppDbContext db) : IBomService
+public class BomService(AppDbContext db, IPriceProductService priceProducts) : IBomService
 {
     public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
     {
@@ -68,12 +68,14 @@ public class BomService(AppDbContext db) : IBomService
         if (noMaterial.Count > 0)
             throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
 
-        // Tổng thời gian công đoạn (phút) của từng item = cột Total trên trang kết quả.
-        var totalTimes = await db.WoConfigs.AsNoTracking()
-            .Where(w => ids.Contains(w.ItemId))
-            .GroupBy(w => w.ItemId)
-            .Select(g => new { ItemId = g.Key, Total = g.Sum(w => w.Time) })
-            .ToDictionaryAsync(x => x.ItemId, x => x.Total);
+        // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn từng trạm.
+        var times = (await db.WoConfigs.AsNoTracking()
+                .Where(w => ids.Contains(w.ItemId))
+                .Select(w => new StationTime(w.ItemId, w.StationId, w.Time))
+                .ToListAsync())
+            .ToLookup(w => w.ItemId);
+        var stations = await db.Stations.AsNoTracking()
+            .ToDictionaryAsync(s => s.Id, s => (s.StationCode, s.StationCost));
 
         // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
         var prices = await LoadPricesAsync();
@@ -84,7 +86,7 @@ public class BomService(AppDbContext db) : IBomService
         var existing = await db.ResultCosts.Where(r => ids.Contains(r.ItemId)).ToDictionaryAsync(r => r.ItemId);
         foreach (var id in ids)
         {
-            var cost = Compute(materials[id].ToList(), prices, totalTimes.GetValueOrDefault(id), out var problems);
+            var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, out var problems);
             if (problems.Count > 0)
                 warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
             if (existing.TryGetValue(id, out var row))
@@ -112,17 +114,17 @@ public class BomService(AppDbContext db) : IBomService
     /// Bảng giá từ store QES.dbo.getPriceProduct (không tham số, trả về toàn bộ báo giá đã duyệt), gom theo SKU.
     /// Không gọi được store → BadRequestException (không ghi gì).
     /// </summary>
-    private async Task<ILookup<string, PriceQuoteDto>> LoadPricesAsync()
+    private async Task<ILookup<string, PriceProductDto>> LoadPricesAsync()
     {
         try
         {
-            var rows = await db.Database.SqlQueryRaw<PriceQuoteDto>("EXEC dbo.getPriceProduct").ToListAsync();
+            var rows = await priceProducts.GetAllAsync();
             return rows.Where(r => !string.IsNullOrWhiteSpace(r.SKU))
                 .ToLookup(r => r.SKU!.Trim(), StringComparer.OrdinalIgnoreCase);
         }
-        catch (SqlException ex)
+        catch (BadRequestException ex)
         {
-            throw new BadRequestException($"Không lấy được bảng giá (getPriceProduct): {ex.Message.TrimEnd('.')}. Không có dữ liệu nào được tính.");
+            throw new BadRequestException($"{ex.Message} Không có dữ liệu nào được tính.");
         }
     }
 
@@ -134,12 +136,13 @@ public class BomService(AppDbContext db) : IBomService
     /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,
     ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
     /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <see cref="LaborRatePerMinute"/>.
-    ///   Item chưa có thời gian công đoạn → để trống.
-    /// - Chi phí công đoạn: TODO công thức (bổ sung sau) → NULL.
+    /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
+    /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Làm tròn 2 chữ số; lý do để trống trả về qua <paramref name="problems"/>.
     /// </summary>
     private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
-        List<MaterialItem> materials, ILookup<string, PriceQuoteDto> prices, decimal totalMinutes, out List<string> problems)
+        List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
+        List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, out List<string> problems)
     {
         var materialProblems = new List<string>();
         decimal total = 0;
@@ -167,11 +170,30 @@ public class BomService(AppDbContext db) : IBomService
         if (materialProblems.Count == 0) material = Math.Round(total, 2, MidpointRounding.AwayFromZero);
         else problems.Add("Chi phí NVL — " + string.Join(", ", materialProblems));
 
-        if (totalMinutes > 0) labor = Math.Round(totalMinutes * LaborRatePerMinute, 2, MidpointRounding.AwayFromZero);
-        else problems.Add("Chi phí nhân công — chưa có thời gian công đoạn");
+        decimal? process = null;
+        var totalMinutes = times.Sum(t => t.Time);
+        if (totalMinutes <= 0)
+        {
+            problems.Add("Chi phí nhân công, công đoạn — chưa có thời gian công đoạn");
+        }
+        else
+        {
+            labor = Math.Round(totalMinutes * LaborRatePerMinute, 2, MidpointRounding.AwayFromZero);
 
-        return (material, labor, null);
+            var noCost = times.Where(t => t.Time > 0 && stations.GetValueOrDefault(t.StationId).Cost is null)
+                .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : $"trạm id {t.StationId}")
+                .ToList();
+            if (noCost.Count == 0)
+                process = Math.Round(times.Sum(t => t.Time * (stations.GetValueOrDefault(t.StationId).Cost ?? 0)),
+                    2, MidpointRounding.AwayFromZero);
+            else
+                problems.Add($"Chi phí công đoạn — trạm chưa có giá công đoạn: {string.Join(", ", noCost)}");
+        }
+
+        return (material, labor, process);
     }
+
+    private record StationTime(int ItemId, int StationId, decimal Time);
 
     public async Task<BomResultDto> GetResultAsync(IReadOnlyCollection<int> itemIds)
     {

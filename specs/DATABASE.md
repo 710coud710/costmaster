@@ -46,6 +46,7 @@ erDiagram
         nvarchar station_name
         nvarchar description
         bit isactive
+        decimal station_cost
         datetime create_at
         datetime update_at
     }
@@ -108,6 +109,7 @@ erDiagram
 | `station_name` | NVARCHAR(100) | | Không | Tên trạm |
 | `description` | NVARCHAR(255) | | Có | Mô tả trạm |
 | `isactive` | BIT | | Không | Trạng thái hoạt động (1 = đang dùng, 0 = ngưng), mặc định 1 |
+| `station_cost` | DECIMAL(18,6) | | Có | Giá công đoạn (VND / phút); NULL = chưa có giá. Dùng tính Chi phí công đoạn |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 

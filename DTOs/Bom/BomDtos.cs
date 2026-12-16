@@ -27,18 +27,6 @@ public class BomQuery : QueryParams
     public override int DefaultPageSize => 10;
 }
 
-/// <summary>Một dòng trả về từ store QES.dbo.getPriceProduct (báo giá đã duyệt, PriorityOrder = 1). Tên property = tên cột.</summary>
-public class PriceQuoteDto
-{
-    public string? SKU { get; set; }
-    public string? TaxRate { get; set; }
-    public string? Currency { get; set; }
-    public int? PriorityOrder { get; set; }
-    public decimal? Lot { get; set; }
-    public decimal? Price { get; set; }
-    public string? ProductName { get; set; }
-}
-
 /// <summary>Kết quả nút Tính: Id các item đã lưu + cảnh báo (item không tính được Chi phí NVL và lý do).</summary>
 public record BomCalcOutcome(List<int> ItemIds, List<string> Warnings);
 

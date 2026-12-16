@@ -1,0 +1,122 @@
+@model costmaster.ViewModels.PriceProducts.PriceProductIndexViewModel
+@using costmaster.ViewModels.PriceProducts
+@{
+    ViewData["Title"] = "Price Product";
+    ViewData["PagerStyle"] = "dt"; // _Pager: "Dòng x đến y trong tổng z dòng", nút Trước / Sau
+    var q = Model.Query;
+    var state = Model.State;
+    var pageSizes = PriceProductIndexViewModel.PageSizes.Append(q.PageSize).Distinct().Order();
+}
+
+<div class="page-header">
+    <div>
+        <h1>Price Product</h1>
+        <div class="text-muted small mt-1">Bảng giá vật tư (báo giá đã duyệt, ưu tiên 1) — đọc trực tiếp từ store <code>getPriceProduct</code>, chỉ xem.</div>
+    </div>
+</div>
+
+@if (Model.LoadError is not null)
+{
+    <div class="alert alert-danger">@Model.LoadError</div>
+}
+
+<div class="card">
+    <div class="card-body">
+        @* Lọc / tìm kiếm dùng GET: giữ sắp xếp, về trang 1. Đổi số dòng / đơn vị tiền → gửi ngay; ô tìm kiếm → Enter. *@
+        <form method="get" asp-action="Index" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label for="pageSize" class="mb-0">Hiển thị</label>
+                <select id="pageSize" name="pageSize" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    @foreach (var n in pageSizes)
+                    {
+                        <option value="@n" selected="@(n == q.PageSize)">@n</option>
+                    }
+                </select>
+                <span class="me-3">dòng</span>
+                <label for="currency" class="mb-0">Đơn vị tiền</label>
+                <select id="currency" name="currency" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    <option value="">Tất cả</option>
+                    @foreach (var c in Model.Currencies)
+                    {
+                        <option value="@c" selected="@(string.Equals(c, q.Currency, StringComparison.OrdinalIgnoreCase))">@c</option>
+                    }
+                </select>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label for="search" class="mb-0 text-nowrap">Tìm kiếm:</label>
+                <input type="search" id="search" name="search" value="@q.Search" class="form-control form-control-sm"
+                       style="width: 260px; max-width: 60vw" placeholder="SKU, tên sản phẩm..." />
+            </div>
+            @if (!string.IsNullOrEmpty(q.SortBy))
+            {
+                <input type="hidden" name="sortBy" value="@q.SortBy" />
+                <input type="hidden" name="sortDir" value="@q.SortDir" />
+            }
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@Html.SortHeader(state, "SKU", "sku")</th>
+                        <th>@Html.SortHeader(state, "Tên sản phẩm", "productName")</th>
+                        <th class="num">@Html.SortHeader(state, "Giá", "price")</th>
+                        <th>@Html.SortHeader(state, "Đơn vị tiền", "currency")</th>
+                        <th>@Html.SortHeader(state, "Thuế", "taxRate")</th>
+                        <th class="num">@Html.SortHeader(state, "Lot", "lot")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                @if (Model.LoadError is not null)
+                                {
+                                    <text>Không tải được bảng giá.</text>
+                                }
+                                else if (string.IsNullOrWhiteSpace(q.Search) && string.IsNullOrWhiteSpace(q.Currency))
+                                {
+                                    <text>Không có dữ liệu.</text>
+                                }
+                                else
+                                {
+                                    <text>Không tìm thấy dòng nào phù hợp.</text>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var r in Model.Rows)
+                    {
+                        var p = r.Quote;
+                        <tr>
+                            <td class="text-nowrap">
+                                @p.SKU
+                                @if (r.HasMultiplePrices)
+                                {
+                                    <span class="badge bg-warning text-dark ms-1" title="SKU này có nhiều giá khác nhau — trang BOM sẽ không tính Chi phí NVL cho vật tư này">nhiều giá</span>
+                                }
+                            </td>
+                            <td>@p.ProductName</td>
+                            <td class="num">@Fmt.Money(p.Price)</td>
+                            <td>@p.Currency</td>
+                            <td>@p.TaxRate</td>
+                            <td class="num">@Fmt.Num(p.Lot)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <partial name="_Pager" model="Model.State" />
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Bấm dấu x trong ô tìm kiếm khi danh sách đang được lọc → tải lại danh sách không lọc.
+        document.getElementById('search').addEventListener('search', function () {
+            if (this.value === '' && this.defaultValue !== '') this.form.submit();
+        });
+    </script>
+}

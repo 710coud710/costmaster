@@ -55,6 +55,7 @@
                         <th>@Html.SortHeader(state, "Station Name", "stationName")</th>
                         <th>Description</th>
                         <th>Trạng thái</th>
+                        <th class="num">@Html.SortHeader(state, "Giá công đoạn (VND/phút)", "stationCost")</th>
                         <th class="num">@Html.SortHeader(state, "Số item", "itemCount")</th>
                         <th>@Html.SortHeader(state, "Ngày tạo", "createAt")</th>
                         <th class="text-end">Thao tác</th>
@@ -64,7 +65,7 @@
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Không có trạm nào.</td>
+                            <td colspan="8" class="text-center text-muted py-4">Không có trạm nào.</td>
                         </tr>
                     }
                     @foreach (var s in Model.Items)
@@ -83,6 +84,7 @@
                                     <span class="badge bg-secondary">Ngưng</span>
                                 }
                             </td>
+                            <td class="num">@Fmt.Money(s.StationCost)</td>
                             <td class="num">@s.ItemCount</td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>
                             <td class="text-end text-nowrap">

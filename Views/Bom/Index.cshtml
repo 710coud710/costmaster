@@ -14,17 +14,10 @@
 <div class="page-header">
     <h1>Chi tiết BOM</h1>
 
-    @* Ô chọn + nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi. *@
+    @* Nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi. *@
     <form method="post" asp-action="Calculate" id="calcForm" class="d-flex flex-wrap align-items-center gap-2">
         <span id="selInfo" class="text-muted small">Chưa chọn dòng nào</span>
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <select name="option" id="calcOption" class="form-select w-auto" aria-label="Lựa chọn tính">
-            <option value="">-- Chọn --</option>
-            @foreach (var o in BomCalcOptions.All)
-            {
-                <option value="@o.Value" selected="@(o.Value == Model.CalcOption)">@o.Label</option>
-            }
-        </select>
         <button type="submit" class="btn btn-primary"><i class="bi bi-calculator"></i> Tính</button>
     </form>
 </div>
@@ -156,11 +149,6 @@
                 if (ids.length === 0) {
                     e.preventDefault();
                     alert('Vui lòng chọn ít nhất 1 dòng.');
-                    return;
-                }
-                if (!document.getElementById('calcOption').value) {
-                    e.preventDefault();
-                    alert('Vui lòng chọn một lựa chọn trước khi bấm Tính.');
                     return;
                 }
                 ids.forEach(function (id) {

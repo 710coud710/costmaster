@@ -13,7 +13,7 @@ public class StationService(AppDbContext db) : IStationService
     private IQueryable<StationDto> Query() => db.Stations.AsNoTracking().Select(x => new StationDto
     {
         Id = x.Id, StationCode = x.StationCode, StationName = x.StationName, Description = x.Description,
-        IsActive = x.IsActive, CreateAt = x.CreateAt, UpdateAt = x.UpdateAt,
+        IsActive = x.IsActive, StationCost = x.StationCost, CreateAt = x.CreateAt, UpdateAt = x.UpdateAt,
         ItemCount = db.WoConfigs.Count(w => w.StationId == x.Id),
     });
 
@@ -33,6 +33,7 @@ public class StationService(AppDbContext db) : IStationService
             "stationcode" => query.OrderByDir(x => x.StationCode, q.Desc),
             "stationname" => query.OrderByDir(x => x.StationName, q.Desc),
             "itemcount" => query.OrderByDir(x => x.ItemCount, q.Desc),
+            "stationcost" => query.OrderByDir(x => x.StationCost, q.Desc),
             "createat" => query.OrderByDir(x => x.CreateAt, q.Desc),
             "updateat" => query.OrderByDir(x => x.UpdateAt, q.Desc),
             _ => query.OrderByDir(x => x.Id, q.Desc),
@@ -90,6 +91,7 @@ public class StationService(AppDbContext db) : IStationService
         e.StationName = r.StationName.Trim();
         e.Description = r.Description?.Trim();
         e.IsActive = r.IsActive;
+        e.StationCost = r.StationCost;
     }
 
     private async Task EnsureUniqueAsync(string code, int? excludeId)

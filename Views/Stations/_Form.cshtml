@@ -15,6 +15,11 @@
         <input asp-for="StationName" class="form-control" maxlength="100" />
         <span asp-validation-for="StationName" class="text-danger small"></span>
     </div>
+    <div class="col-md-4">
+        <label asp-for="StationCost" class="form-label"></label>
+        <input asp-for="StationCost" type="number" step="any" min="0" class="form-control" placeholder="Để trống nếu chưa có giá" />
+        <span asp-validation-for="StationCost" class="text-danger small"></span>
+    </div>
     <div class="col-12">
         <label asp-for="Description" class="form-label"></label>
         <textarea asp-for="Description" class="form-control" rows="3" maxlength="255"></textarea>
