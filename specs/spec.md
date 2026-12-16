@@ -49,6 +49,7 @@ NuGet packages:
 ```
 Microsoft.EntityFrameworkCore.SqlServer      8.*
 Microsoft.EntityFrameworkCore.Design         8.*
+ClosedXML                                    0.105.*   # xuất Excel bảng kết quả tính (MIT)
 ```
 
 Bỏ: Swashbuckle (Swagger), CORS — không còn cần vì không có client riêng gọi API.
@@ -292,6 +293,12 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 
 Đầu trang: tiêu đề, số item, thời điểm tính (giờ Việt Nam; các item tính ở nhiều lần khác nhau → "tính từ … đến …"), người tính; nút **Lịch sử tính** và **Quay lại BOM**.
 
+**Xuất Excel** (nút trên đầu trang) — `GET /Bom/Export?itemIds=…` tải file `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx` (giờ Việt Nam) gồm đúng các item đang xem, cùng bố cục bảng (lớp `Services/BomExcelExporter`, thư viện ClosedXML):
+- Dòng 1 tiêu đề, dòng 2 số item / thời điểm tính / người tính / thời điểm xuất; dòng 4–5 header 2 dòng như trên web; dữ liệu từ dòng 6.
+- Số ghi dạng **số** (tính toán được trong Excel): tiền `#,##0`, giá trạm `#,##0.00`, % dạng `0.00%`; viền mỏng; cố định header + cột Item khi cuộn. Không tô màu.
+- Không có item hợp lệ → về Lịch sử tính kèm lỗi.
+- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `品目` (Item) · `品目説明` (để trống, sau bổ sung tên) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **26,266** × **1.05**, 2) (= Excel `=ROUND(E/$H$1*1.05,2)`, cộng thêm 5%), định dạng kế toán `$`. Tỉ giá tạm cố định trong code (`BomService.UsdExchangeRate`), sau chuyển vào DB. Có AutoFilter, cố định dòng header.
+
 > 3 chi phí là số **đã lưu lúc tính** (cố định), còn thời gian từng trạm (`wo_config`) và `station_cost` trên header là dữ liệu **hiện tại**. Import lại năng lực / đổi giá trạm sau khi tính → cột Metal / Total có thể không còn khớp với chi phí đã lưu. Muốn cố định hẳn: thêm bảng chi tiết lưu thời gian và giá trạm lúc tính (xem 11). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
 
 Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (`BomService.LaborRatePerMinute`); `station_cost` (2 số lẻ, trống nếu chưa có giá) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
@@ -327,7 +334,7 @@ Tra cứu các item **đã tính** (`results_cost` JOIN `item`), chỉ xem. Mỗ
 - Cột: (ô chọn), Item, Mã bản vẽ, Giá gốc (ROUND(tổng 3 chi phí, -2), như trang kết quả), Chi phí NVL, Chi phí nhân công, Chi phí công đoạn, Ngày tính (giờ Việt Nam), Người tính, link **Xem** (mở `/Bom/Result?itemIds={id}`).
 - "Hiển thị N dòng" (10 / 25 / 50 / 100, mặc định 25); **Ngày tính từ … đến …** (ô ngày, đổi là lọc ngay; tính theo ngày giờ Việt Nam, cả 2 đầu: `[từ 00:00, đến + 1 ngày 00:00)` đổi sang UTC); **Tìm kiếm** theo Item / Mã bản vẽ; nút **Bỏ lọc** khi đang lọc. Kiểu phân trang như trang BOM; trang vượt quá → về trang cuối.
 - Sắp xếp được mọi cột (trừ ô chọn / Xem). Mặc định **mới tính nằm trên** (`create_at` giảm dần); thứ tự phụ `create_at` giảm dần rồi Item.
-- **Xem nhiều item**: tick dòng (ô chọn tất cả cho trang hiện tại, trạng thái lửng khi chọn một phần) → nút **Xem kết quả** mở `/Bom/Result?itemIds=…`. Chặn khi chưa chọn dòng nào hoặc quá 100 item. Không giữ lựa chọn khi chuyển trang / quay lại.
+- **Xem nhiều item**: tick dòng (ô chọn tất cả cho trang hiện tại, trạng thái lửng khi chọn một phần) → nút **Xem kết quả** mở `/Bom/Result?itemIds=…`, nút **Xuất Excel** tải file Excel các item đã chọn (`/Bom/Export`, xem 5.7). Chặn khi chưa chọn dòng nào hoặc quá 100 item. Không giữ lựa chọn khi chuyển trang / quay lại.
 - Không có nút sửa / xóa / tính lại (kết quả cố định).
 
 ## 6. Quy tắc nghiệp vụ
@@ -427,6 +434,7 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | GET | `/Bom` | Chi tiết BOM (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`) |
 | POST | `/Bom/Calculate` | Nút Tính (form: `itemIds`, `returnUrl`): thêm `results_cost` cho item đủ chi phí (mỗi item 1 lần) rồi chuyển sang trang kết quả |
 | GET | `/Bom/Result?itemIds=1&itemIds=2` | Trang kết quả tính của các item |
+| GET | `/Bom/Export?itemIds=1&itemIds=2` | Tải bảng kết quả ra Excel `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx` |
 | GET | `/PriceProducts` | Tra cứu bảng giá (query: `search`, `currency`, `page`, `pageSize`, `sortBy`, `sortDir`) |
 | GET | `/History` | Lịch sử tính (query: `search`, `from`, `to` (yyyy-MM-dd, giờ VN), `page`, `pageSize`, `sortBy`, `sortDir`) |
 

@@ -142,6 +142,12 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
     /// <summary>Giá nhân công (VND / phút).</summary>
     public const decimal LaborRatePerMinute = 1916m;
 
+    /// <summary>Tỉ giá VND/USD cố định để quy đổi đơn giá sang USD (sheet "Tỉ giá" khi xuất Excel). Sau này chuyển vào DB.</summary>
+    public const decimal UsdExchangeRate = 26266m;
+
+    /// <summary>Hệ số cộng thêm khi quy đổi USD (+5%): USD = ROUND(VND / <see cref="UsdExchangeRate"/> × 1.05, 2).</summary>
+    public const decimal UsdMarkup = 1.05m;
+
     /// <summary>
     /// Chi phí của một item.
     /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,

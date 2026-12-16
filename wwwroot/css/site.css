@@ -331,6 +331,11 @@ html {
     font-variant-numeric: tabular-nums;
 }
 
+/* Mọi bảng cuộn ngang: chừa khoảng trống giữa dòng cuối của bảng và thanh cuộn ngang (không dính sát ô td). */
+.table-responsive {
+    padding-bottom: 12px;
+}
+
 /* Trang kết quả tính (Bom/Result): bảng rộng cuộn ngang, tiêu đề được xuống dòng, cột Item ghim bên trái */
 .result-table thead th {
     white-space: normal;

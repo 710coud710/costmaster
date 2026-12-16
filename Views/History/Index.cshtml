@@ -20,6 +20,7 @@
     <form method="get" asp-controller="Bom" asp-action="Result" id="viewForm" class="d-flex flex-wrap align-items-center gap-2">
         <span id="selInfo" class="text-muted small">Chưa chọn dòng nào</span>
         <button type="submit" class="btn btn-primary"><i class="bi bi-table"></i> Xem kết quả</button>
+        <button type="submit" formaction="@Url.Action("Export", "Bom")" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
     </form>
 </div>
 

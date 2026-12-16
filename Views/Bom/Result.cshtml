@@ -15,6 +15,10 @@
         </div> *@
     </div>
     <div class="d-flex gap-2">
+        @* Xuất Excel đúng các item đang xem. *@
+        <a href="@Url.Action("Export")?@string.Join("&", Model.Rows.Select(r => $"itemIds={r.ItemId}"))" class="btn btn-success">
+            <i class="bi bi-file-earmark-excel"></i> Xuất Excel
+        </a>
         <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> Lịch sử tính</a>
         @* <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quay lại BOM</a> *@
     </div>

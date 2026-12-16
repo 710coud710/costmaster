@@ -180,6 +180,10 @@ Mục tiêu: xem lại kết quả đã tính; kết quả cố định. Chi ti�
 
 - [x] Upload File (16/12/2026): trang kiểm tra bỏ thông tin bảng database (số liệu item / wo_config / material_item, cảnh báo xóa). Hợp lệ → "File hợp lệ: N dòng hợp lệ"; lỗi → "X / N dòng dữ liệu không hợp lệ" + bảng Dòng | Thông tin không hợp lệ (gom theo dòng). Thông báo sau import chỉ còn số dòng; lỗi "không tồn tại trong bảng station" → "không có trong danh sách công đoạn". Test DB local (chỉ kiểm tra, không ghi): file đúng 3 dòng; file sai 3/5 dòng lỗi (dòng 3 có 2 lỗi); header sai trạm → báo dòng 1.
 
+- [x] **Xuất Excel** (16/12/2026): nút trên trang kết quả (sau khi Tính và khi mở từ Lịch sử) và trên Lịch sử (các dòng đã tick) → `GET /Bom/Export` tải `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx`, cùng bố cục header 2 dòng, số dạng số có định dạng, cố định header + cột Item. Thêm NuGet ClosedXML 0.105.1. Kiểm tra trên server (chỉ GET): file 2 item đọc lại bằng openpyxl khớp trang web (Giá gốc 176.200 / 801.800, 95% 167.400 / 761.700, 23 giá trạm, Total 10.2); không chọn item → về Lịch sử.
+- [x] Excel thêm sheet **"Tỉ giá"** (16/12/2026): 品目 / 品目説明 (trống) / Lot / VND / USD, USD = ROUND(VND / 26,266 × 1.05, 2) — tỉ giá `BomService.UsdExchangeRate`, hệ số +5% `BomService.UsdMarkup`, **TODO** chuyển vào DB. Kiểm tra server: 176.200 → $7.04, 761.700 → $30.45; khớp mẫu Excel 262.500 → $10.49, 201.000 → $8.04.
+- [x] Mọi bảng cuộn ngang: thêm `padding-bottom: 12px` cho `.table-responsive` để thanh cuộn không dính sát dòng cuối.
+
 **Phương án đánh dấu "đã tính" khi dữ liệu nhiều — không thêm cột vào `item`:**
 
 - Dùng `NOT EXISTS (results_cost.item_id)`. Unique index `UQ_results_cost_item` sẵn có → mỗi dòng BOM là 1 lần index seek (anti-semi-join), nhanh tương đương lọc một cột cờ, kể cả hàng triệu item; COUNT khi phân trang cũng dùng index này.

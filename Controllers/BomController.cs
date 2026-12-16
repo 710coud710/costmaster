@@ -1,5 +1,6 @@
 using costmaster.DTOs.Bom;
 using costmaster.Exceptions;
+using costmaster.Services;
 using costmaster.Services.Interfaces;
 using costmaster.ViewModels.Bom;
 using costmaster.ViewModels.Shared;
@@ -85,6 +86,22 @@ public class BomController(IBomService bomService) : AppController
             return RedirectToAction(nameof(Index));
         }
         return View(new BomResultViewModel { Stations = data.Stations, Rows = data.Rows });
+    }
+
+    // GET /Bom/Export?itemIds=1&itemIds=2 — tải bảng kết quả ra Excel (bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx).
+    public async Task<IActionResult> Export([FromQuery] int[]? itemIds)
+    {
+        var ids = (itemIds ?? []).Where(id => id > 0).Distinct().Take(MaxItems).ToArray();
+        var data = ids.Length == 0 ? null : await bomService.GetResultAsync(ids);
+        if (data is null || data.Rows.Count == 0)
+        {
+            Error("Không có kết quả tính cho các item đã chọn.");
+            return RedirectToAction("Index", "History");
+        }
+        var now = DateTime.UtcNow;
+        return File(BomExcelExporter.Build(data, now),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            BomExcelExporter.FileName(now));
     }
 
     /// <summary>/Bom/Result?itemIds=1&amp;itemIds=2 (route values không tự tách mảng thành nhiều tham số).</summary>
