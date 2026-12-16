@@ -1,0 +1,169 @@
+@model costmaster.ViewModels.Bom.BomIndexViewModel
+@using costmaster.ViewModels.Bom
+@{
+    ViewData["Title"] = "BOM";
+    ViewData["PagerStyle"] = "dt"; // _Pager: "Dòng x đến y trong tổng z dòng", nút Trước / Sau
+    var q = Model.Query;
+    var state = Model.State;
+    // URL hiện tại (kèm query) để quay lại đúng trang khi bấm Tính bị lỗi.
+    var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+    // Số dòng / trang đang dùng mà không có trong danh sách (vd. ?pageSize=7) vẫn hiện trên ô chọn.
+    var pageSizes = BomIndexViewModel.PageSizes.Append(q.PageSize).Distinct().Order();
+}
+
+<div class="page-header">
+    <h1>Chi tiết BOM</h1>
+
+    @* Nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi. *@
+    <form method="post" asp-action="Calculate" id="calcForm" class="d-flex flex-wrap align-items-center gap-2">
+        <span id="selInfo" class="text-muted small">Chưa chọn dòng nào</span>
+        <input type="hidden" name="returnUrl" value="@returnUrl" />
+        <button type="submit" class="btn btn-primary"><i class="bi bi-calculator"></i> Tính</button>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        @* "Hiển thị N dòng" và "Tìm kiếm:" dùng GET: giữ sắp xếp, về trang 1.
+           Đổi số dòng → gửi ngay; ô tìm kiếm → Enter để tìm. *@
+        <form method="get" asp-action="Index" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <label for="pageSize" class="mb-0">Hiển thị</label>
+                <select id="pageSize" name="pageSize" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+                    @foreach (var n in pageSizes)
+                    {
+                        <option value="@n" selected="@(n == q.PageSize)">@n</option>
+                    }
+                </select>
+                <span>dòng</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <label for="search" class="mb-0 text-nowrap">Tìm kiếm:</label>
+                <input type="search" id="search" name="search" value="@q.Search" class="form-control form-control-sm"
+                       style="width: 260px; max-width: 60vw" placeholder="ItemNo, DWGNo, Material Item..." />
+            </div>
+            @if (!string.IsNullOrEmpty(q.SortBy))
+            {
+                <input type="hidden" name="sortBy" value="@q.SortBy" />
+                <input type="hidden" name="sortDir" value="@q.SortDir" />
+            }
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 40px">
+                            <input type="checkbox" id="checkAll" class="form-check-input" autocomplete="off"
+                                   title="Chọn tất cả trên trang này" aria-label="Chọn tất cả trên trang này" />
+                        </th>
+                        <th>@Html.SortHeader(state, "ItemNo", "itemNo")</th>
+                        <th>@Html.SortHeader(state, "DWGNo", "dwgNo")</th>
+                        <th>@Html.SortHeader(state, "Material Item", "materialNo")</th>
+                        <th class="num">@Html.SortHeader(state, "Khối lượng phôi", "weight")</th>
+                        <th class="num">@Html.SortHeader(state, "BOM", "bom")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">
+                                @if (string.IsNullOrWhiteSpace(q.Search))
+                                {
+                                    <text>Không có dữ liệu.</text>
+                                }
+                                else
+                                {
+                                    <text>Không tìm thấy dòng nào phù hợp.</text>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var r in Model.Rows)
+                    {
+                        <tr>
+                            <td class="text-center">
+                                <input type="checkbox" class="form-check-input row-check" autocomplete="off"
+                                       data-item-id="@r.ItemId" aria-label="Chọn @r.ItemNo / @r.MaterialNo" />
+                            </td>
+                            <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="Xem / sửa vật tư của product">@r.ItemNo</a></td>
+                            <td>@r.DwgNo</td>
+                            <td>@r.MaterialNo</td>
+                            <td class="num">@Fmt.Num(r.Weight)</td>
+                            <td class="num">@Fmt.Num(r.Bom)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <partial name="_Pager" model="Model.State" />
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Bấm dấu x trong ô tìm kiếm khi danh sách đang được lọc → tải lại danh sách không lọc.
+        document.getElementById('search').addEventListener('search', function () {
+            if (this.value === '' && this.defaultValue !== '') this.form.submit();
+        });
+
+        // Chọn dòng theo item: tick / bỏ tick 1 dòng thì mọi dòng cùng item đổi theo.
+        // Lựa chọn không được giữ khi chuyển trang / lọc (tải lại trang là bỏ hết tick).
+        (function () {
+            var rows = Array.prototype.slice.call(document.querySelectorAll('.row-check'));
+            var all = document.getElementById('checkAll');
+            var info = document.getElementById('selInfo');
+            var form = document.getElementById('calcForm');
+
+            function checkedRows() { return rows.filter(function (c) { return c.checked; }); }
+            function selectedItemIds() {
+                var ids = [];
+                checkedRows().forEach(function (c) { if (ids.indexOf(c.dataset.itemId) < 0) ids.push(c.dataset.itemId); });
+                return ids;
+            }
+            function refresh() {
+                var n = checkedRows().length;
+                info.textContent = n ? 'Đã chọn ' + selectedItemIds().length + ' item (' + n + ' dòng)' : 'Chưa chọn dòng nào';
+                all.checked = rows.length > 0 && n === rows.length;
+                all.indeterminate = n > 0 && n < rows.length;
+                all.disabled = rows.length === 0;
+                rows.forEach(function (c) { c.closest('tr').classList.toggle('table-active', c.checked); });
+            }
+
+            rows.forEach(function (c) {
+                c.addEventListener('change', function () {
+                    rows.forEach(function (o) { if (o.dataset.itemId === c.dataset.itemId) o.checked = c.checked; });
+                    refresh();
+                });
+            });
+            all.addEventListener('change', function () {
+                rows.forEach(function (c) { c.checked = all.checked; });
+                refresh();
+            });
+
+            form.addEventListener('submit', function (e) {
+                form.querySelectorAll('input[name="itemIds"]').forEach(function (i) { i.remove(); });
+                var ids = selectedItemIds();
+                if (ids.length === 0) {
+                    e.preventDefault();
+                    alert('Vui lòng chọn ít nhất 1 dòng.');
+                    return;
+                }
+                ids.forEach(function (id) {
+                    var i = document.createElement('input');
+                    i.type = 'hidden'; i.name = 'itemIds'; i.value = id;
+                    form.appendChild(i);
+                });
+            });
+
+            // Quay lại trang bằng nút Back (bfcache) có thể còn tick cũ → bỏ hết cho đúng quy tắc "không giữ".
+            window.addEventListener('pageshow', function () {
+                rows.forEach(function (c) { c.checked = false; });
+                refresh();
+            });
+            refresh();
+        })();
+    </script>
+}

@@ -32,12 +32,17 @@ public class StationFormViewModel
     [Display(Name = "Hoạt động")]
     public bool IsActive { get; set; } = true;
 
+    [Display(Name = "Giá công đoạn (VND/phút)")]
+    [Range(typeof(decimal), "0", "999999999999", ErrorMessage = "{0} phải từ {1} trở lên.")]
+    public decimal? StationCost { get; set; }
+
     public StationRequest ToRequest() => new()
     {
         StationCode = StationCode,
         StationName = StationName,
         Description = string.IsNullOrWhiteSpace(Description) ? null : Description,
         IsActive = IsActive,
+        StationCost = StationCost,
     };
 
     public static StationFormViewModel From(StationDto d) => new()
@@ -46,5 +51,6 @@ public class StationFormViewModel
         StationName = d.StationName,
         Description = d.Description,
         IsActive = d.IsActive,
+        StationCost = d.StationCost,
     };
 }

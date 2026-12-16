@@ -1,0 +1,235 @@
+using costmaster.Data;
+using costmaster.DTOs.Bom;
+using costmaster.DTOs.Common;
+using costmaster.DTOs.PriceProducts;
+using costmaster.Entities;
+using costmaster.Exceptions;
+using costmaster.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace costmaster.Services;
+
+/// <summary>Trang Chi tiết BOM (material_item JOIN item) và tính / lưu kết quả vào results_cost.</summary>
+public class BomService(AppDbContext db, IPriceProductService priceProducts) : IBomService
+{
+    public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
+    {
+        // Nguồn chính là material_item; item chỉ JOIN vào để hiện ItemNo / DWGNo.
+        var query =
+            from m in db.MaterialItems.AsNoTracking()
+            join i in db.Items.AsNoTracking() on m.ItemId equals i.Id
+            select new BomRowDto
+            {
+                ItemId = i.Id, ItemNo = i.ItemNo, DwgNo = i.DwgNo,
+                MaterialItemId = m.Id, MaterialNo = m.MaterialNo, Weight = m.Weight, Bom = m.Bom,
+            };
+
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var s = q.Search.Trim();
+            query = query.Where(x => x.ItemNo.Contains(s)
+                || (x.DwgNo != null && x.DwgNo.Contains(s))
+                || x.MaterialNo.Contains(s));
+        }
+
+        var sorted = q.SortKey switch
+        {
+            "itemno" => query.OrderByDir(x => x.ItemNo, q.Desc),
+            "dwgno" => query.OrderByDir(x => x.DwgNo, q.Desc),
+            "materialno" => query.OrderByDir(x => x.MaterialNo, q.Desc),
+            "weight" => query.OrderByDir(x => x.Weight, q.Desc),
+            "bom" => query.OrderByDir(x => x.Bom, q.Desc),
+            _ => query.OrderByDir(x => x.ItemId, q.Desc),
+        };
+        // Thứ tự phụ cố định: phân trang ổn định, vật tư của cùng item nằm liền nhau theo thứ tự thêm.
+        return sorted.ThenBy(x => x.ItemId).ThenBy(x => x.MaterialItemId).ToPagedAsync(q);
+    }
+
+    public async Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds)
+    {
+        var ids = itemIds.Distinct().ToList();
+        if (ids.Count == 0)
+            throw new BadRequestException("Vui lòng chọn ít nhất 1 dòng.");
+
+        var items = await db.Items.AsNoTracking()
+            .Where(i => ids.Contains(i.Id))
+            .Select(i => new { i.Id, i.ItemNo })
+            .ToListAsync();
+        var missing = ids.Except(items.Select(i => i.Id)).ToList();
+        if (missing.Count > 0)
+            throw new BadRequestException($"Item không còn tồn tại (id: {string.Join(", ", missing)}). Không có dữ liệu nào được tính.");
+
+        // Mỗi item tính từ TOÀN BỘ vật tư của nó (kể cả dòng không hiện trên trang đang xem).
+        var materials = (await db.MaterialItems.AsNoTracking()
+                .Where(m => ids.Contains(m.ItemId))
+                .ToListAsync())
+            .ToLookup(m => m.ItemId);
+        var noMaterial = items.Where(i => !materials[i.Id].Any()).Select(i => i.ItemNo).ToList();
+        if (noMaterial.Count > 0)
+            throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
+
+        // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn từng trạm.
+        var times = (await db.WoConfigs.AsNoTracking()
+                .Where(w => ids.Contains(w.ItemId))
+                .Select(w => new StationTime(w.ItemId, w.StationId, w.Time))
+                .ToListAsync())
+            .ToLookup(w => w.ItemId);
+        var stations = await db.Stations.AsNoTracking()
+            .ToDictionaryAsync(s => s.Id, s => (s.StationCode, s.StationCost));
+
+        // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
+        var prices = await LoadPricesAsync();
+        var itemNo = items.ToDictionary(i => i.Id, i => i.ItemNo);
+        var warnings = new List<string>();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var existing = await db.ResultCosts.Where(r => ids.Contains(r.ItemId)).ToDictionaryAsync(r => r.ItemId);
+        foreach (var id in ids)
+        {
+            var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, out var problems);
+            if (problems.Count > 0)
+                warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
+            if (existing.TryGetValue(id, out var row))
+            {
+                row.MaterialCost = cost.Material;
+                row.LaborCost = cost.Labor;
+                row.ProcessCost = cost.Process;
+                // Giá trị không đổi thì EF coi là Unchanged → đánh dấu Modified để update_at ghi nhận lần tính lại.
+                db.Entry(row).State = EntityState.Modified;
+            }
+            else
+            {
+                db.ResultCosts.Add(new ResultCost
+                {
+                    ItemId = id, MaterialCost = cost.Material, LaborCost = cost.Labor, ProcessCost = cost.Process,
+                });
+            }
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return new BomCalcOutcome(ids, warnings);
+    }
+
+    /// <summary>
+    /// Bảng giá từ store QES.dbo.getPriceProduct (không tham số, trả về toàn bộ báo giá đã duyệt), gom theo SKU.
+    /// Không gọi được store → BadRequestException (không ghi gì).
+    /// </summary>
+    private async Task<ILookup<string, PriceProductDto>> LoadPricesAsync()
+    {
+        try
+        {
+            var rows = await priceProducts.GetAllAsync();
+            return rows.Where(r => !string.IsNullOrWhiteSpace(r.SKU))
+                .ToLookup(r => r.SKU!.Trim(), StringComparer.OrdinalIgnoreCase);
+        }
+        catch (BadRequestException ex)
+        {
+            throw new BadRequestException($"{ex.Message} Không có dữ liệu nào được tính.");
+        }
+    }
+
+    /// <summary>Giá nhân công (VND / phút).</summary>
+    public const decimal LaborRatePerMinute = 1916m;
+
+    /// <summary>
+    /// Chi phí của một item.
+    /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,
+    ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
+    /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <see cref="LaborRatePerMinute"/>.
+    /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
+    /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
+    /// Làm tròn 2 chữ số; lý do để trống trả về qua <paramref name="problems"/>.
+    /// </summary>
+    private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
+        List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
+        List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, out List<string> problems)
+    {
+        var materialProblems = new List<string>();
+        decimal total = 0;
+        foreach (var m in materials)
+        {
+            var sku = m.MaterialNo.Trim();
+            var quotes = prices[sku].ToList();
+            if (m.Bom is null) { materialProblems.Add($"{sku} chưa có BOM"); continue; }
+            if (quotes.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
+
+            var other = quotes.Select(q => q.Currency?.Trim() ?? "")
+                .FirstOrDefault(c => !c.Equals("VND", StringComparison.OrdinalIgnoreCase));
+            if (other is not null)
+            { materialProblems.Add($"{sku} có giá bằng {(other == "" ? "(trống)" : other)}, chưa quy đổi VND"); continue; }
+
+            var distinct = quotes.Where(q => q.Price is not null).Select(q => q.Price!.Value).Distinct().ToList();
+            if (distinct.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
+            if (distinct.Count > 1) { materialProblems.Add($"{sku} có {distinct.Count} giá khác nhau"); continue; }
+
+            total += distinct[0] * m.Bom.Value;
+        }
+
+        problems = [];
+        decimal? material = null, labor = null;
+        if (materialProblems.Count == 0) material = Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        else problems.Add("Chi phí NVL — " + string.Join(", ", materialProblems));
+
+        decimal? process = null;
+        var totalMinutes = times.Sum(t => t.Time);
+        if (totalMinutes <= 0)
+        {
+            problems.Add("Chi phí nhân công, công đoạn — chưa có thời gian công đoạn");
+        }
+        else
+        {
+            labor = Math.Round(totalMinutes * LaborRatePerMinute, 2, MidpointRounding.AwayFromZero);
+
+            var noCost = times.Where(t => t.Time > 0 && stations.GetValueOrDefault(t.StationId).Cost is null)
+                .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : $"trạm id {t.StationId}")
+                .ToList();
+            if (noCost.Count == 0)
+                process = Math.Round(times.Sum(t => t.Time * (stations.GetValueOrDefault(t.StationId).Cost ?? 0)),
+                    2, MidpointRounding.AwayFromZero);
+            else
+                problems.Add($"Chi phí công đoạn — trạm chưa có giá công đoạn: {string.Join(", ", noCost)}");
+        }
+
+        return (material, labor, process);
+    }
+
+    private record StationTime(int ItemId, int StationId, decimal Time);
+
+    public async Task<BomResultDto> GetResultAsync(IReadOnlyCollection<int> itemIds)
+    {
+        var ids = itemIds.Distinct().ToList();
+
+        var stations = await db.Stations.AsNoTracking()
+            .OrderBy(s => s.StationCode)
+            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName))
+            .ToListAsync();
+
+        var results = await (
+            from r in db.ResultCosts.AsNoTracking()
+            join i in db.Items.AsNoTracking() on r.ItemId equals i.Id
+            where ids.Contains(r.ItemId)
+            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.UpdateAt })
+            .ToListAsync();
+
+        var times = (await db.WoConfigs.AsNoTracking()
+                .Where(w => ids.Contains(w.ItemId))
+                .Select(w => new { w.ItemId, w.StationId, w.Time })
+                .ToListAsync())
+            .ToLookup(w => w.ItemId);
+
+        var byItem = results.ToDictionary(r => r.ItemId);
+        var rows = ids.Where(byItem.ContainsKey).Select(id =>
+        {
+            var r = byItem[id];
+            return new BomResultRowDto
+            {
+                ItemId = r.ItemId, ItemNo = r.ItemNo, DwgNo = r.DwgNo,
+                MaterialCost = r.MaterialCost, LaborCost = r.LaborCost, ProcessCost = r.ProcessCost,
+                CalculatedAt = r.UpdateAt ?? r.CreateAt,
+                Times = times[id].ToDictionary(w => w.StationId, w => w.Time),
+            };
+        }).ToList();
+
+        return new BomResultDto { Stations = stations, Rows = rows };
+    }
+}

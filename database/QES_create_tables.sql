@@ -38,6 +38,7 @@ CREATE TABLE dbo.station (
     station_name NVARCHAR(100) NOT NULL,
     description  NVARCHAR(255) NULL,
     isactive     BIT           NOT NULL CONSTRAINT DF_station_isactive DEFAULT 1,
+    station_cost DECIMAL(18,6) NULL,       -- giá công đoạn (VND / phút)
     create_at    DATETIME      NOT NULL CONSTRAINT DF_station_create_at DEFAULT GETUTCDATE(),
     update_at    DATETIME      NULL,
     CONSTRAINT UQ_station_station_code UNIQUE (station_code)
@@ -57,6 +58,20 @@ CREATE TABLE dbo.wo_config (
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_wo_config_station_id' AND object_id = OBJECT_ID('dbo.wo_config'))
     CREATE INDEX IX_wo_config_station_id ON dbo.wo_config (station_id);
+GO
+
+-- Kết quả tính chi phí theo item (trang BOM → Tính). Mỗi item 1 dòng, tính lại thì cập nhật.
+IF OBJECT_ID('dbo.results_cost') IS NULL
+CREATE TABLE dbo.results_cost (
+    Id            INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_results_cost PRIMARY KEY,
+    item_id       INT           NOT NULL,   -- Id của item (không FK)
+    material_cost DECIMAL(18,2) NULL,       -- Chi phí NVL (VND)
+    labor_cost    DECIMAL(18,2) NULL,       -- Chi phí nhân công (VND)
+    process_cost  DECIMAL(18,2) NULL,       -- Chi phí công đoạn (VND)
+    create_at     DATETIME      NOT NULL CONSTRAINT DF_results_cost_create_at DEFAULT GETUTCDATE(),
+    update_at     DATETIME      NULL,
+    CONSTRAINT UQ_results_cost_item UNIQUE (item_id)
+);
 GO
 
 -- Nâng cấp DB cũ: material_item.weight DECIMAL(18,4) -> DECIMAL(18,6)
@@ -82,37 +97,57 @@ IF EXISTS (SELECT 1 FROM sys.columns
     ALTER TABLE dbo.wo_config ALTER COLUMN time DECIMAL(10,4) NOT NULL;
 GO
 
+-- Nâng cấp DB cũ: thêm station.station_cost (giá công đoạn, VND / phút) và điền giá ban đầu.
+-- Chỉ điền giá đúng lần thêm cột → chạy lại script không ghi đè giá đã sửa trên app.
+IF COL_LENGTH('dbo.station', 'station_cost') IS NULL
+BEGIN
+    ALTER TABLE dbo.station ADD station_cost DECIMAL(18,6) NULL;
+    EXEC (N'
+    UPDATE s SET station_cost = v.cost
+    FROM dbo.station s JOIN (VALUES
+        (N''Metal002'', 39079.01392), (N''Metal003'', 8192.604105), (N''Metal004'', 0),
+        (N''Metal005'', 6598.578799), (N''Metal006'', 27465.31847), (N''Metal007'', 9378.278994),
+        (N''Metal008'', 8356.529949), (N''Metal009'', 5982.42528),  (N''Metal010'', 30484.09768),
+        (N''Metal011'', 5281.079382), (N''Metal012'', 18200.98003), (N''Metal013'', 15587.11842),
+        (N''Metal014'', 7980.979364), (N''Metal015'', 4328.37653),  (N''Metal016'', 5950.464247),
+        (N''Metal017'', 22508.86219), (N''Metal018'', 5158.197146), (N''Metal019'', 0),
+        (N''Metal020'', 13487.86293), (N''Metal021'', NULL),        (N''Metal022'', 1887.286851),
+        (N''Metal023'', 8168.044527), (N''Metal024'', 9733.244332)
+    ) AS v (station_code, cost) ON v.station_code = s.station_code;');
+END
+GO
+
 -- ============================================================
 -- Dữ liệu ban đầu: danh sách trạm sản xuất
 -- station_code là duy nhất: chỉ thêm những mã chưa có,
 -- nên chạy lại script nhiều lần cũng không bị trùng.
 -- ============================================================
-INSERT INTO dbo.station (station_code, station_name)
-SELECT v.station_code, v.station_name
+INSERT INTO dbo.station (station_code, station_name, station_cost)
+SELECT v.station_code, v.station_name, v.station_cost
 FROM (VALUES
-    (N'Metal002', N'Laser Cutting'),
-    (N'Metal003', N'Au-Debu'),
-    (N'Metal004', N'MAN-Debu'),
-    (N'Metal005', N'PEM 1'),
-    (N'Metal006', N'Robot Bending'),
-    (N'Metal007', N'HG5020 Bending'),
-    (N'Metal008', N'EG4010 Bending'),
-    (N'Metal009', N'PEM 2'),
-    (N'Metal010', N'GunDrill Hole'),
-    (N'Metal011', N'Beside Hole'),
-    (N'Metal012', N'CNCPS105-02'),
-    (N'Metal013', N'CNCPS105-01'),
-    (N'Metal014', N'Shiage'),
-    (N'Metal015', N'QC 1'),
-    (N'Metal016', N'Washing'),
-    (N'Metal017', N'Palcoat 3796'),
-    (N'Metal018', N'QC 2'),
-    (N'Metal019', N'Ware House'),
-    (N'Metal020', N'Coil'),
-    (N'Metal021', N'Silvering'),
-    (N'Metal022', N'Silk Screen Printing'),
-    (N'Metal023', N'Fiber Laser'),
-    (N'Metal024', N'CNC SLIM5N')
-) AS v (station_code, station_name)
+    (N'Metal002', N'Laser Cutting',        39079.01392),
+    (N'Metal003', N'Au-Debu',              8192.604105),
+    (N'Metal004', N'MAN-Debu',             0),
+    (N'Metal005', N'PEM 1',                6598.578799),
+    (N'Metal006', N'Robot Bending',        27465.31847),
+    (N'Metal007', N'HG5020 Bending',       9378.278994),
+    (N'Metal008', N'EG4010 Bending',       8356.529949),
+    (N'Metal009', N'PEM 2',                5982.42528),
+    (N'Metal010', N'GunDrill Hole',        30484.09768),
+    (N'Metal011', N'Beside Hole',          5281.079382),
+    (N'Metal012', N'CNCPS105-02',          18200.98003),
+    (N'Metal013', N'CNCPS105-01',          15587.11842),
+    (N'Metal014', N'Shiage',               7980.979364),
+    (N'Metal015', N'QC 1',                 4328.37653),
+    (N'Metal016', N'Washing',              5950.464247),
+    (N'Metal017', N'Palcoat 3796',         22508.86219),
+    (N'Metal018', N'QC 2',                 5158.197146),
+    (N'Metal019', N'Ware House',           0),
+    (N'Metal020', N'Coil',                 13487.86293),
+    (N'Metal021', N'Silvering',            NULL),        -- chưa có giá
+    (N'Metal022', N'Silk Screen Printing', 1887.286851),
+    (N'Metal023', N'Fiber Laser',          8168.044527),
+    (N'Metal024', N'CNC SLIM5N',           9733.244332)
+) AS v (station_code, station_name, station_cost)
 WHERE NOT EXISTS (SELECT 1 FROM dbo.station s WHERE s.station_code = v.station_code);
 GO

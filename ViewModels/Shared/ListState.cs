@@ -32,7 +32,7 @@ public class ListState
         Set("sortBy", q.SortBy);
         Set("sortDir", q.SortDir);
         Set("page", q.Page);
-        if (q.PageSize != 20) Set("pageSize", q.PageSize);
+        if (q.PageSize != q.DefaultPageSize) Set("pageSize", q.PageSize);
         if (filters is not null)
             foreach (var kv in new RouteValueDictionary(filters)) Set(kv.Key, kv.Value);
         return s;

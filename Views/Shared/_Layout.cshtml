@@ -58,6 +58,10 @@
                     <i class="bi bi-cloud-upload"></i>
                     <span>Upload File</span>
                 </a>
+                <a asp-controller="Bom" asp-action="Index" class="sidebar-link @Html.ActiveIf("Bom")" title="BOM">
+                    <i class="bi bi-layers"></i>
+                    <span>BOM</span>
+                </a>
                 <a href="#" class="sidebar-link disabled-link" title="QuoteEstimate (chưa có)">
                     <i class="bi bi-file-earmark-text"></i>
                     <span>QuoteEstimate</span>
@@ -72,6 +76,10 @@
                 <a asp-controller="Stations" asp-action="Index" class="sidebar-link @Html.ActiveIf("Stations")" title="Stations">
                     <i class="bi bi-diagram-3"></i>
                     <span>Stations</span>
+                </a>
+                <a asp-controller="PriceProducts" asp-action="Index" class="sidebar-link @Html.ActiveIf("PriceProducts")" title="Price Product">
+                    <i class="bi bi-tags"></i>
+                    <span>Price Product</span>
                 </a>
 
             </div>

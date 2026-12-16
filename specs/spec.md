@@ -13,12 +13,17 @@ Dữ liệu quản lý (chi tiết bảng xem [`DATABASE.md`](./DATABASE.md)):
 | Products → chi tiết | `wo_config` | Thời gian gia công (phút) của item tại từng trạm |
 | Stations | `station` | Danh mục trạm sản xuất |
 | Upload File | `item`, `wo_config`, `material_item` | Import file capacity và file BOM |
+| BOM | `material_item`, `item` | Chi tiết BOM: vật tư kèm ItemNo / DWGNo, chọn dòng + nút Tính |
+| BOM → Kết quả tính | `results_cost`, `wo_config`, `station` | Chi phí của từng item vừa tính + thời gian tại từng trạm |
+| Price Product | store `getPriceProduct` | Tra cứu bảng giá vật tư (chỉ xem, gọi thẳng store) |
 
 Phạm vi phiên bản hiện tại:
 
 - CRUD 4 bảng qua giao diện web.
 - Import CSV có bước **xem trước** (preview) trước khi ghi.
 - Danh sách có phân trang, tìm kiếm, sắp xếp.
+- Trang **BOM**: chọn dòng + nút **Tính** lưu kết quả vào `results_cost` và mở trang kết quả; công thức Đơn giá / Phân loại bổ sung sau (xem 5.6, 5.7).
+- Trang **Price Product**: tra cứu bảng giá từ store `getPriceProduct` (xem 5.8).
 - **Chưa có đăng nhập / phân quyền.** Phần "Administrator / Logout" trên header chỉ là giao diện tĩnh.
 - Màn hình **QuoteEstimate** để trống, làm ở giai đoạn sau.
 
@@ -65,7 +70,7 @@ Trình duyệt (HTML form, link, jQuery)
 └──────────────────────────┘
 ```
 
-- **Controller** không dùng `AppDbContext` trực tiếp, chỉ gọi Service. Mọi controller kế thừa `AppController` (`Success()` / `Error()` ghi thông báo vào `TempData`).
+- **Controller** không dùng `AppDbContext` trực tiếp, chỉ gọi Service. Mọi controller kế thừa `AppController` (`Success()` / `Error()` / `Info()` ghi thông báo vào `TempData`; `LocalOrNull()` chỉ nhận `returnUrl` nội bộ).
 - **View** chỉ nhận **ViewModel**, không nhận Entity. Service nhận / trả **DTO** (`DTOs/`); controller chuyển giữa ViewModel và DTO.
 - Service báo lỗi nghiệp vụ bằng exception (`NotFoundException`, `ConflictException`, `BadRequestException`); controller bắt và chuyển thành lỗi trên form hoặc thông báo (xem mục 7).
 - Riêng import: Service **không ném exception** mà trả danh sách lỗi trong kết quả; `ImportController` bắt thêm `DbUpdateException` khi Confirm (ghi đồng thời).
@@ -75,11 +80,13 @@ Trình duyệt (HTML form, link, jQuery)
 ```
 costmaster/
 ├── Controllers/
-│   ├── AppController.cs             # Controller cơ sở: Success() / Error() ghi TempData
+│   ├── AppController.cs             # Controller cơ sở: Success() / Error() / Info() ghi TempData, LocalOrNull()
 │   ├── HomeController.cs            # Dashboard, Error (cả 404)
 │   ├── ItemsController.cs           # Products + vật tư + công đoạn của item
 │   ├── StationsController.cs
-│   └── ImportController.cs          # Upload File (capacity, BOM)
+│   ├── ImportController.cs          # Upload File (capacity, BOM)
+│   ├── BomController.cs             # Chi tiết BOM (item kèm vật tư) + nút Tính
+│   └── PriceProductsController.cs   # Tra cứu bảng giá (store getPriceProduct)
 ├── Views/
 │   ├── _ViewImports.cshtml
 │   ├── _ViewStart.cshtml
@@ -93,10 +100,12 @@ costmaster/
 │   ├── Home/Index.cshtml            # Dashboard
 │   ├── Items/        Index, Create, Edit, Details, _Form
 │   ├── Stations/     Index, Create, Edit, _Form
-│   └── Import/       Index, Preview
-├── ViewModels/                       # Model cho View: form, danh sách, preview import, dashboard, ListState (phân trang / sắp xếp)
-├── DTOs/                             # Dữ liệu vào / ra của Services: Common (QueryParams, PagedResult), Items, MaterialItems, Stations, WoConfigs, Import
-├── Services/                         # Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, CsvParser, Dashboard; Interfaces/ (I*Service)
+│   ├── Import/       Index, Preview
+│   ├── Bom/          Index, Result
+│   └── PriceProducts/ Index
+├── ViewModels/                       # Model cho View: form, danh sách, preview import, dashboard, BOM, Price Product, ListState (phân trang / sắp xếp)
+├── DTOs/                             # Dữ liệu vào / ra của Services: Common (QueryParams, PagedResult), Items, MaterialItems, Stations, WoConfigs, Import, Bom, PriceProducts
+├── Services/                         # Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, CsvParser, Dashboard, Bom, PriceProduct; Interfaces/ (I*Service)
 ├── Helpers/                          # Fmt (giờ Việt Nam, định dạng số), HtmlHelpers (SortHeader, ActiveIf), ImportFileStore (file tạm import)
 ├── Data/AppDbContext.cs
 ├── Entities/
@@ -125,21 +134,23 @@ Menu sidebar:
 |---|---|---|---|
 | MAIN MENU | Dashboard | `bi-house-door` | `/` |
 | MAIN MENU | Upload File | `bi-cloud-upload` | `/Import` |
+| MAIN MENU | BOM | `bi-layers` | `/Bom` |
 | MAIN MENU | QuoteEstimate | `bi-file-earmark-text` | `#` (chưa làm, hiển thị mờ) |
 | MASTER DATA | Products | `bi-box-seam` | `/Items` |
 | MASTER DATA | Stations | `bi-diagram-3` | `/Stations` |
+| MASTER DATA | Price Product | `bi-tags` | `/PriceProducts` |
 
 Thành phần dùng chung:
 
-- **Thông báo**: sau khi thêm / sửa / xóa / import thành công hoặc thất bại, hiển thị alert Bootstrap ở đầu trang (dùng `TempData["Success"]`, `TempData["Error"]`).
+- **Thông báo**: sau khi thêm / sửa / xóa / import thành công hoặc thất bại, hiển thị alert Bootstrap ở đầu trang (dùng `TempData["Success"]`, `TempData["Error"]`; `TempData["Info"]` cho thông báo thông tin, vd. nút Tính chưa có logic).
 - **Xác nhận xóa**: nút Xóa nằm trong `<form method="post">`, có `confirm()` trước khi gửi.
-- **Bảng danh sách**: `table table-hover`, ô tìm kiếm + nút Tìm phía trên, phân trang phía dưới ("Hiển thị x–y / tổng"). Bấm tiêu đề cột để sắp xếp (các cột sắp xếp được xem 7.3).
+- **Bảng danh sách**: `table table-hover`, ô tìm kiếm + nút Tìm phía trên, phân trang phía dưới ("Hiển thị x–y / tổng"). Bấm tiêu đề cột để sắp xếp (các cột sắp xếp được xem 7.3). Riêng trang BOM dùng bố cục kiểu DataTables (xem 5.6).
 - **Ô nhập số** (Time, Weight, BOM): `type="number"`, dùng dấu chấm thập phân, có placeholder ví dụ (`vd. 17.2`). Gõ hoặc dán dấu phẩy sẽ tự đổi thành dấu chấm (`wwwroot/js/site.js`) để trình duyệt không hiểu `17,2` thành `172`.
 
 ### 5.2. Dashboard — `/`
 
-- Thẻ thống kê: số Products, số Stations (đang hoạt động / tổng), số cấu hình công đoạn, số vật tư. Bấm thẻ Products / Stations để mở danh sách tương ứng.
-- Lối tắt: Upload File, danh sách Products, Thêm Product, danh sách Stations.
+- Thẻ thống kê: số Products, số Stations (đang hoạt động / tổng), số cấu hình công đoạn, số vật tư. Bấm thẻ Products / Stations / Vật tư (BOM) để mở trang tương ứng.
+- Lối tắt: Upload File, danh sách Products, Thêm Product, danh sách Stations, Chi tiết BOM.
 - Khối **Cần bổ sung dữ liệu**: số Products chưa có công đoạn, số Products chưa có vật tư (badge vàng nếu > 0, xanh nếu = 0), số Stations đang ngưng hoạt động.
 
 ### 5.3. Products — `/Items`
@@ -185,8 +196,8 @@ Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa cô
 
 ### 5.4. Stations — `/Stations`
 
-- **Danh sách**: Station Code, Station Name, Description, Trạng thái (badge Hoạt động / Ngưng), Số item (số công đoạn dùng trạm), Ngày tạo (giờ Việt Nam), thao tác Sửa / Bật-Tắt / Xóa. Lọc theo trạng thái (Tất cả / Hoạt động / Ngưng — đổi lựa chọn là lọc ngay), tìm theo mã / tên / mô tả.
-- **Thêm / Sửa**: `Station Code` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện dưới ô), `Station Name` (bắt buộc, ≤ 100), `Description` (≤ 255, để trống → lưu NULL), `Hoạt động` (checkbox, mặc định bật).
+- **Danh sách**: Station Code, Station Name, Description, Trạng thái (badge Hoạt động / Ngưng), Giá công đoạn (VND/phút, sắp xếp được), Số item (số công đoạn dùng trạm), Ngày tạo (giờ Việt Nam), thao tác Sửa / Bật-Tắt / Xóa. Lọc theo trạng thái (Tất cả / Hoạt động / Ngưng — đổi lựa chọn là lọc ngay), tìm theo mã / tên / mô tả.
+- **Thêm / Sửa**: `Station Code` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện dưới ô), `Station Name` (bắt buộc, ≤ 100), `Description` (≤ 255, để trống → lưu NULL), `Giá công đoạn (VND/phút)` (số ≥ 0, để trống → NULL = chưa có giá), `Hoạt động` (checkbox, mặc định bật).
 - **Bật / Tắt** (`POST /Stations/ToggleActive/{id}`): đổi `isactive`.
 - **Xóa** (`POST /Stations/Delete/{id}`): nếu trạm còn công đoạn → báo lỗi, gợi ý dùng Tắt thay vì xóa.
 - **Giữ trạng thái danh sách**: các nút Thêm / Sửa / Bật-Tắt / Xóa gửi kèm `returnUrl` = URL danh sách đang xem (tìm kiếm, trạng thái, sắp xếp, trang). Sau khi lưu, bật-tắt hoặc xóa (thành công hay báo lỗi), và khi bấm Hủy / Danh sách trên form → quay lại đúng URL đó. `returnUrl` không phải URL nội bộ → về `/Stations`.
@@ -227,6 +238,73 @@ Luồng 2 bước:
 
 **File mẫu** (`GET /Import/Sample?type=capacity|bom`): chỉ trả 2 file cố định `docs/capacity.csv`, `docs/bom.csv` (`text/csv`); `type` khác → 404.
 
+### 5.6. BOM — `/Bom`
+
+Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này (Dashboard có đếm số Products chưa có vật tư).
+
+| Cột | Dữ liệu | Ghi chú |
+|---|---|---|
+| (ô chọn) | | Checkbox chọn dòng để Tính, xem dưới |
+| ItemNo | `item.Item_no` | Link sang trang chi tiết Product (thêm / sửa vật tư ở đó) |
+| DWGNo | `item.dwg_no` | |
+| Material Item | `material_item.material_no` | |
+| Khối lượng phôi | `material_item.weight` | Căn phải, bỏ số 0 thừa |
+| BOM | `material_item.bom` | Căn phải, bỏ số 0 thừa |
+
+- Bố cục kiểu DataTables, bảng có viền:
+  - Trên bảng: **Hiển thị [N] dòng** (10 / 25 / 50 / 100, mặc định 10; đổi là tải lại ngay, về trang 1) và **Tìm kiếm:** theo ItemNo, DWGNo, Material Item (Enter để tìm; bấm dấu x trong ô khi đang lọc → bỏ lọc).
+  - Dưới bảng: "Dòng x đến y trong tổng z dòng" và phân trang **Trước / 1 2 … / Sau** (vẫn hiện khi chỉ có 1 trang). Không có dòng nào → "Không có dữ liệu" (có tìm kiếm thì trong bảng ghi "Không tìm thấy dòng nào phù hợp.").
+- Bấm tiêu đề cột để sắp xếp (xem 7.3). Mặc định theo thứ tự thêm item; vật tư của cùng item theo thứ tự thêm.
+**Chọn dòng** (cột checkbox đầu bảng):
+
+- **Chọn theo item**: tick 1 dòng thì mọi dòng cùng item (trên trang) được tick theo; bỏ tick 1 dòng thì bỏ cả nhóm. Dòng đang chọn được tô nền.
+- Ô **chọn tất cả** ở tiêu đề cột: chọn / bỏ chọn mọi dòng trên **trang hiện tại**; ở trạng thái lửng khi mới chọn một phần.
+- **Không giữ lựa chọn**: chuyển trang, đổi số dòng, sắp xếp, tìm kiếm hoặc quay lại trang (nút Back) → bỏ hết tick.
+- Cạnh nút Tính hiện "Đã chọn X item (Y dòng)" / "Chưa chọn dòng nào".
+
+**Nút Tính** (đầu trang, bên phải tiêu đề; không có lựa chọn kèm theo — bấm là tính) — `POST /Bom/Calculate` gửi `itemIds` (Id các item đã tick, không trùng) và `returnUrl` = URL danh sách đang xem:
+
+- Trình duyệt chặn và báo khi chưa tick dòng nào ("Vui lòng chọn ít nhất 1 dòng."); server kiểm tra lại.
+- Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
+- Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem), rồi lưu vào `results_cost` trong một transaction: chưa có dòng → thêm; có rồi → cập nhật (`update_at` = lúc tính lại).
+- **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn 2 chữ số. `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
+  - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó để trống (NULL), các item khác vẫn tính; trang kết quả hiện thông báo liệt kê item và lý do.
+  - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
+- **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **1.916 VND/phút** (hằng số `BomService.LaborRatePerMinute`), làm tròn 2 chữ số. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
+- **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × `station.station_cost` (VND / phút), làm tròn 2 chữ số. Trạm có `time > 0` mà chưa có giá (`station_cost` NULL, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
+- Thành công → thông báo "Đã tính N item." và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
+- Hai lần Tính cùng lúc cho cùng item mới (vi phạm UNIQUE) → rollback, báo "Dữ liệu vừa bị thay đổi bởi thao tác khác...".
+- Chưa có cột Material Name vì bảng `material_item` chưa lưu `material_name` (xem 6.4, 11).
+
+### 5.7. Kết quả tính — `/Bom/Result?itemIds=...`
+
+Chỉ hiện các item vừa tính (theo `itemIds` trên URL, thứ tự như khi gửi); F5 chỉ đọc lại, không tính lại. Item chưa có `results_cost` bị bỏ qua; không còn item nào → về `/Bom` kèm lỗi "Không có kết quả tính cho các item đã chọn.".
+
+Đầu trang: "Kết quả tính", số item và thời điểm tính (giờ Việt Nam), nút **Quay lại BOM**. Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn:
+
+| Cột | Dữ liệu |
+|---|---|
+| Item | `item.Item_no` (link sang chi tiết Product) |
+| Mã bản vẽ | `item.dwg_no` |
+| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | Để trống — công thức bổ sung sau |
+| Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
+| Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × 1.916, xem 5.6) |
+| Chi phí công đoạn (VND) | `results_cost.process_cost` (Σ time × giá công đoạn trạm, xem 5.6) |
+| Phân loại | Để trống — công thức bổ sung sau |
+| Metal002 … Metal024 | Mỗi trạm trong bảng `station` (sắp theo `station_code`, kể cả trạm đang ngưng) là một cột: `wo_config.time` (phút) của item tại trạm; không có cấu hình → `0` |
+| Total | Σ `time` các trạm của item (phút) |
+
+Chi phí hiển thị có dấu phẩy phân cách hàng nghìn (vd. `1,234,567.5`), NULL → để trống.
+
+### 5.8. Price Product — `/PriceProducts`
+
+Master data **chỉ xem**: mỗi lần mở trang gọi thẳng store **`QES.dbo.getPriceProduct`** (không tham số, ~640 dòng) rồi lọc / sắp xếp / phân trang trong bộ nhớ. Không có bảng riêng trong QES, không thêm / sửa / xóa.
+
+- Cột: SKU, Tên sản phẩm, Giá, Đơn vị tiền, Thuế, Lot. SKU có **nhiều giá khác nhau** trong store → badge "nhiều giá" (trang BOM không tính Chi phí NVL cho vật tư này, xem 5.6).
+- "Hiển thị N dòng" (10 / 25 / 50 / 100, mặc định 25), lọc **Đơn vị tiền** (Tất cả + các đơn vị có trong store — đổi là lọc ngay), **Tìm kiếm** theo SKU / tên sản phẩm (không phân biệt hoa thường). Kiểu phân trang như trang BOM.
+- Sắp xếp được: SKU (mặc định), Tên sản phẩm, Giá, Đơn vị tiền, Thuế, Lot; thứ tự phụ SKU rồi Giá.
+- Không gọi được store → trang vẫn mở, hiện thông báo lỗi (kèm lỗi SQL) và bảng trống.
+
 ## 6. Quy tắc nghiệp vụ
 
 ### 6.1. Ràng buộc dữ liệu
@@ -235,6 +313,7 @@ Luồng 2 bước:
 |---|---|
 | `item` | `Item_no` bắt buộc, ≤ 50 ký tự, **duy nhất**; `dwg_no` ≤ 50; `description` ≤ 255 |
 | `material_item` | Item phải tồn tại; `material_no` bắt buộc, ≤ 50 ký tự; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` để trống được, hoặc là số ≥ 0, tối đa 6 chữ số thập phân, ≤ 999999999999.999999 |
+| `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại và có vật tư; `item_id` **duy nhất** (mỗi item 1 dòng, tính lại thì cập nhật) |
 | `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
 | `wo_config` | Item và station phải tồn tại; `time` > 0 và ≤ 999999.9999 (phút, tối đa 4 chữ số thập phân); cặp (`item_id`, `station_id`) **duy nhất**; không thêm công đoạn mới vào trạm đang ngưng. Công đoạn sẵn có ở trạm đang ngưng vẫn sửa Time / xóa được và vẫn tính vào Số trạm / Tổng thời gian |
 
@@ -320,26 +399,31 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu |
 | POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước |
 | POST | `/Import/Cancel` | Hủy sau bước Preview: xóa file tạm |
+| GET | `/Bom` | Chi tiết BOM (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`) |
+| POST | `/Bom/Calculate` | Nút Tính (form: `itemIds`, `returnUrl`): lưu `results_cost` rồi chuyển sang trang kết quả |
+| GET | `/Bom/Result?itemIds=1&itemIds=2` | Trang kết quả tính của các item |
+| GET | `/PriceProducts` | Tra cứu bảng giá (query: `search`, `currency`, `page`, `pageSize`, `sortBy`, `sortDir`) |
 
-Các action Create / Edit / ToggleActive / Delete của Stations và Delete của Items nhận thêm `returnUrl` (xem 5.3, 5.4).
+Các action Create / Edit / ToggleActive / Delete của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
 
 ### 7.2. Form & xử lý
 
 - Mọi thao tác thay đổi dữ liệu dùng **POST** + `[ValidateAntiForgeryToken]` (tag helper `<form>` tự thêm token). POST thiếu token → 400.
 - **Post / Redirect / Get**: lưu thành công → redirect + `TempData["Success"]`, tránh gửi lại form khi F5.
 - Lỗi validation hoặc lỗi nghiệp vụ trên form Thêm / Sửa (trùng mã...) → `ModelState.AddModelError` và trả lại View cùng dữ liệu đã nhập.
-- Lỗi khi xóa / bật tắt / thao tác nhanh trên trang chi tiết / chọn file import → `TempData["Error"]` rồi redirect.
+- Lỗi khi xóa / bật tắt / thao tác nhanh trên trang chi tiết / chọn file import / bấm Tính → `TempData["Error"]` rồi redirect.
 - `returnUrl` chỉ được dùng khi là URL nội bộ (`Url.IsLocalUrl`), ngược lại về trang danh sách.
 - `NotFoundException` khi mở trang (GET Details / Edit) hoặc khi lưu form Sửa → trang 404. Với Xóa, Bật / Tắt và các thao tác trên trang chi tiết item: bản ghi không còn → `TempData["Error"]` rồi redirect (item không còn → về danh sách Products).
 - Lỗi không lường trước → `/Home/Error` (môi trường Production), trang lỗi chi tiết (Development).
 
 ### 7.3. Phân trang, tìm kiếm, sắp xếp
 
-- `page` mặc định 1 (giới hạn 1 – 1.000.000); `pageSize` mặc định 20 (giới hạn 1 – 100, chỉ ghi lên URL khi khác 20). `page` lớn hơn số trang (vd. vừa xóa dòng cuối của trang cuối) → hiển thị trang cuối.
+- `page` mặc định 1 (giới hạn 1 – 1.000.000); `pageSize` mặc định 20, trang BOM mặc định 10, Price Product mặc định 25 (giới hạn 1 – 100, chỉ ghi lên URL khi khác mặc định của trang). `page` lớn hơn số trang (vd. vừa xóa dòng cuối của trang cuối) → hiển thị trang cuối.
 - `sortDir` = `desc` → giảm dần, giá trị khác → tăng dần. Không có hoặc sai `sortBy` → sắp theo Id tăng dần (thứ tự tạo).
 - Bấm tiêu đề cột: lần đầu tăng dần, bấm lại cột đang tăng dần → giảm dần; luôn về trang 1. Cột sắp xếp được:
   - Products: Item No, Dwg No, Số trạm, Tổng thời gian, Số vật tư.
-  - Stations: Station Code, Station Name, Số item, Ngày tạo.
+  - Stations: Station Code, Station Name, Giá công đoạn, Số item, Ngày tạo.
+  - BOM: ItemNo, DWGNo, Material Item, Khối lượng phôi, BOM (ô trống đứng đầu khi tăng dần). Giá trị trùng nhau → sắp tiếp theo item rồi vật tư (thứ tự thêm) để phân trang ổn định.
 - Form tìm kiếm / lọc dùng `GET` để URL giữ nguyên bộ lọc (có thể bookmark / F5); gửi form về trang 1, giữ sắp xếp và `pageSize`.
 - Link phân trang và tiêu đề cột giữ lại các tham số đang dùng.
 
@@ -369,7 +453,7 @@ Các action Create / Edit / ToggleActive / Delete của Stations và Delete củ
 ```csharp
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
-// Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard (AddScoped)
+// Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard, Bom (AddScoped)
 builder.Services.AddControllersWithViews(o =>
 {
     // Thông báo lỗi binding (giá trị không phải số...) bằng tiếng Việt qua o.ModelBindingMessageProvider
@@ -414,8 +498,9 @@ Triển khai IIS:
 ## 11. Ngoài phạm vi / Hướng phát triển
 
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
+- Công thức các cột Đơn giá 1–20PCS và Phân loại trên trang kết quả tính BOM.
 - Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng).
-- Lưu thêm `qty`, `material_name`, `material_information` từ file BOM.
+- Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (khi đó trang BOM có thể thêm cột Material Name).
 - Xuất Excel danh sách Products / Stations.
 - Lịch sử import (ai import, lúc nào, kết quả).
 - Đưa Bootstrap Icons vào `wwwroot/lib` để chạy được không cần Internet.

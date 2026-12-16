@@ -25,7 +25,7 @@
                 <input type="hidden" name="sortBy" value="@q.SortBy" />
                 <input type="hidden" name="sortDir" value="@q.SortDir" />
             }
-            @if (q.PageSize != 20)
+            @if (q.PageSize != q.DefaultPageSize)
             {
                 <input type="hidden" name="pageSize" value="@q.PageSize" />
             }

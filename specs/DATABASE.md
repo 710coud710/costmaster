@@ -2,7 +2,7 @@
 
 ## 1. Tổng quan
 
-Database gồm 4 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)** và **cấu hình công đoạn / thời gian sản xuất (wo_config)**.
+Database gồm 5 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)**, **cấu hình công đoạn / thời gian sản xuất (wo_config)** và **kết quả tính chi phí (results_cost)**.
 
 | Bảng | Mô tả |
 |---|---|
@@ -10,6 +10,7 @@ Database gồm 4 bảng, quản lý **sản phẩm (item)**, **vật tư cấu t
 | `material_item` | Vật tư / nguyên liệu cấu thành nên một item (BOM) |
 | `station` | Danh mục trạm / công đoạn sản xuất |
 | `wo_config` | Cấu hình thời gian gia công của một item tại một station |
+| `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item 1 dòng |
 
 ## 2. Sơ đồ quan hệ (ERD)
 
@@ -18,6 +19,7 @@ erDiagram
     item ||..o{ material_item : "có vật tư"
     item ||..o{ wo_config : "được cấu hình"
     station ||..o{ wo_config : "được cấu hình"
+    item ||..o| results_cost : "kết quả tính"
 
     item {
         int Id PK
@@ -44,6 +46,7 @@ erDiagram
         nvarchar station_name
         nvarchar description
         bit isactive
+        decimal station_cost
         datetime create_at
         datetime update_at
     }
@@ -55,6 +58,16 @@ erDiagram
         decimal time
         datetime create_at
         datetime update_at
+    }
+
+    results_cost {
+        int Id PK
+        int item_id
+        decimal material_cost
+        decimal labor_cost
+        decimal process_cost
+        datetime update_at
+        datetime create_at
     }
 ```
 
@@ -96,6 +109,7 @@ erDiagram
 | `station_name` | NVARCHAR(100) | | Không | Tên trạm |
 | `description` | NVARCHAR(255) | | Có | Mô tả trạm |
 | `isactive` | BIT | | Không | Trạng thái hoạt động (1 = đang dùng, 0 = ngưng), mặc định 1 |
+| `station_cost` | DECIMAL(18,6) | | Có | Giá công đoạn (VND / phút); NULL = chưa có giá. Dùng tính Chi phí công đoạn |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
@@ -112,6 +126,20 @@ erDiagram
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
+### 3.5. `results_cost` — Kết quả tính chi phí
+
+| Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
+|---|---|---|---|---|
+| `Id` | INT IDENTITY | PK | Không | Khóa chính |
+| `item_id` | INT | UNIQUE | Không | `Id` của sản phẩm (tham chiếu `item.Id`, không đặt FK). Mỗi item 1 dòng |
+| `material_cost` | DECIMAL(18,2) | | Có | Chi phí NVL (VND) |
+| `labor_cost` | DECIMAL(18,2) | | Có | Chi phí nhân công (VND) |
+| `process_cost` | DECIMAL(18,2) | | Có | Chi phí công đoạn (VND) |
+| `update_at` | DATETIME | | Có | Lần tính lại gần nhất |
+| `create_at` | DATETIME | | Không | Lần tính đầu tiên |
+
+> Ghi bởi nút **Tính** trên trang BOM (`spec.md` mục 5.6, 5.7): item chưa có dòng → thêm; đã có → cập nhật (kể cả khi giá trị không đổi, để `update_at` ghi nhận lần tính lại). Công thức tính chưa có nên 3 cột chi phí hiện để NULL.
+
 ## 4. Quan hệ giữa các bảng (logic, không có ràng buộc FK)
 
 | Quan hệ | Loại | Mô tả |
@@ -119,6 +147,7 @@ erDiagram
 | `item.Id` → `material_item.Item_id` | 1 – N | Một item có nhiều vật tư |
 | `item.Id` → `wo_config.item_id` | 1 – N | Một item được cấu hình tại nhiều trạm |
 | `station.Id` → `wo_config.station_id` | 1 – N | Một trạm được cấu hình cho nhiều item |
+| `item.Id` → `results_cost.item_id` | 1 – 0..1 | Một item có tối đa một kết quả tính |
 
 `wo_config` đóng vai trò **bảng trung gian** cho quan hệ N – N giữa `item` và `station`, kèm thêm thông tin `time`.
 
@@ -158,7 +187,7 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – m�
 
 ## 6. Ghi chú
 
-- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`).
+- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính.
 - Nên thống nhất cách đặt tên cột (hiện có cả `Item_id` và `item_id`, `Id` và `Item_no`) — ví dụ dùng toàn bộ snake_case chữ thường.
 - Đã có index cho các cột ID tham chiếu: `IX_material_item_Item_id`, `IX_wo_config_station_id`; `wo_config.item_id` dùng index của ràng buộc `UQ_wo_config_item_station`.
 - `create_at` / `update_at` có thể đổi tên thành `created_at` / `updated_at` cho đúng chuẩn; nếu đổi vẫn giữ mặc định `GETUTCDATE()` (UTC).

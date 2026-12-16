@@ -1,0 +1,71 @@
+@model costmaster.ViewModels.Bom.BomResultViewModel
+@using costmaster.ViewModels.Bom
+@{
+    ViewData["Title"] = "Kết quả tính";
+    var calculatedAt = Model.Rows.Max(r => r.CalculatedAt);
+}
+
+<div class="page-header">
+    <div>
+        <h1>Kết quả tính</h1>
+        <div class="text-muted small mt-1">@Model.Rows.Count item · tính lúc @Fmt.Time(calculatedAt)</div>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quay lại BOM</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table">
+                <thead>
+                    <tr>
+                        <th class="sticky-col">Item</th>
+                        <th>Mã bản vẽ</th>
+                        @foreach (var qty in BomResultViewModel.PriceQuantities)
+                        {
+                            <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(@(qty)PCS)</th>
+                        }
+                        <th class="price-col">Chi phí NVL<br />(VND)</th>
+                        <th class="price-col">Chi phí nhân công<br />(VND)</th>
+                        <th class="price-col">Chi phí công đoạn<br />(VND)</th>
+                        <th>Phân loại</th>
+                        @foreach (var s in Model.Stations)
+                        {
+                            <th class="num" title="@s.Name">@s.Code</th>
+                        }
+                        <th class="num">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Rows)
+                    {
+                        <tr>
+                            <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
+                            <td class="text-nowrap">@r.DwgNo</td>
+                            @foreach (var _ in BomResultViewModel.PriceQuantities)
+                            {
+                                <td class="num"></td> @* công thức bổ sung sau *@
+                            }
+                            <td class="num">@Fmt.Money(r.MaterialCost)</td>
+                            <td class="num">@Fmt.Money(r.LaborCost)</td>
+                            <td class="num">@Fmt.Money(r.ProcessCost)</td>
+                            <td></td> @* Phân loại: công thức bổ sung sau *@
+                            @foreach (var s in Model.Stations)
+                            {
+                                <td class="num">@(r.Times.TryGetValue(s.Id, out var t) ? Fmt.Num(t) : "0")</td>
+                            }
+                            <td class="num fw-semibold">@Fmt.Num(r.TotalTime)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="text-muted small mt-2">
+            Cột Metal: thời gian (phút) của item tại từng trạm theo cấu hình công đoạn, không đi qua trạm → 0. Total = tổng các trạm (phút).
+            Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
+            Chi phí nhân công = Total (phút) × @Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute) VND/phút.
+            Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
+            Đơn giá và phân loại để trống cho đến khi có công thức tính.
+        </div>
+    </div>
+</div>

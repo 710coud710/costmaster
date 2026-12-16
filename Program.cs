@@ -17,6 +17,8 @@ builder.Services.AddScoped<IWoConfigService, WoConfigService>();
 builder.Services.AddScoped<ICapacityImportService, CapacityImportService>();
 builder.Services.AddScoped<IBomImportService, BomImportService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IBomService, BomService>();
+builder.Services.AddScoped<IPriceProductService, PriceProductService>();
 
 builder.Services.AddControllersWithViews(o =>
 {
