@@ -21,14 +21,17 @@
                     <tr>
                         <th class="sticky-col">Item</th>
                         <th>Mã bản vẽ</th>
-                        @foreach (var qty in BomResultViewModel.PriceQuantities)
+                        @foreach (var tier in BomResultViewModel.PriceTiers)
                         {
-                            <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(@(qty)PCS)</th>
+                            <th class="price-col">
+                                <div class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</div>
+                                Đơn giá sản xuất tại ADV(VND)<br />(@(tier.Quantity)PCS)
+                            </th>
                         }
                         <th class="price-col">Chi phí NVL<br />(VND)</th>
                         <th class="price-col">Chi phí nhân công<br />(VND)</th>
                         <th class="price-col">Chi phí công đoạn<br />(VND)</th>
-                        <th>Phân loại</th>
+                        @* <th>Phân loại</th> *@
                         @foreach (var s in Model.Stations)
                         {
                             <th class="num" title="@s.Name">@s.Code</th>
@@ -42,14 +45,14 @@
                         <tr>
                             <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                             <td class="text-nowrap">@r.DwgNo</td>
-                            @foreach (var _ in BomResultViewModel.PriceQuantities)
+                            @foreach (var tier in BomResultViewModel.PriceTiers)
                             {
-                                <td class="num"></td> @* công thức bổ sung sau *@
+                                <td class="num">@Fmt.Money(tier.PriceOf(r.UnitPrice1Pcs))</td>
                             }
                             <td class="num">@Fmt.Money(r.MaterialCost)</td>
                             <td class="num">@Fmt.Money(r.LaborCost)</td>
                             <td class="num">@Fmt.Money(r.ProcessCost)</td>
-                            <td></td> @* Phân loại: công thức bổ sung sau *@
+                            @* <td></td> Phân loại: công thức bổ sung sau *@
                             @foreach (var s in Model.Stations)
                             {
                                 <td class="num">@(r.Times.TryGetValue(s.Id, out var t) ? Fmt.Num(t) : "0")</td>
@@ -60,12 +63,13 @@
                 </tbody>
             </table>
         </div>
-        <div class="text-muted small mt-2">
+        @* <div class="text-muted small mt-2">
             Cột Metal: thời gian (phút) của item tại từng trạm theo cấu hình công đoạn, không đi qua trạm → 0. Total = tổng các trạm (phút).
             Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
             Chi phí nhân công = Total (phút) × @Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute) VND/phút.
             Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
-            Đơn giá và phân loại để trống cho đến khi có công thức tính.
-        </div>
+            Đơn giá 1PCS (100%) = Chi phí NVL + nhân công + công đoạn; các cột khác = đơn giá 1PCS × % ghi trên tiêu đề; thiếu một chi phí → để trống.
+            Phân loại để trống cho đến khi có công thức tính.
+        </div> *@
     </div>
 </div>

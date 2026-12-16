@@ -42,6 +42,8 @@ public class BomResultRowDto
     public decimal? MaterialCost { get; set; }
     public decimal? LaborCost { get; set; }
     public decimal? ProcessCost { get; set; }
+    /// <summary>Đơn giá sản xuất 1PCS = NVL + nhân công + công đoạn; thiếu một trong 3 → null.</summary>
+    public decimal? UnitPrice1Pcs => MaterialCost + LaborCost + ProcessCost;
     /// <summary>Thời điểm tính gần nhất (update_at, chưa tính lại thì create_at), UTC.</summary>
     public DateTime CalculatedAt { get; set; }
     /// <summary>station Id → time (phút) trong wo_config. Trạm item không đi qua thì không có khóa (hiển thị 0).</summary>

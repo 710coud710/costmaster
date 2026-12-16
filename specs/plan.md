@@ -127,7 +127,13 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 - [x] Chi phí nhân công = Σ `wo_config.time` (Total, phút) × 1.916 VND/phút (16/12/2026). Chưa có thời gian công đoạn → để trống + cảnh báo. Test DB local: N33588101 16,8 phút → 32.188,80.
 - [x] Thêm `station.station_cost` (giá công đoạn VND/phút, 23 giá trị; Metal021 chưa có giá → NULL), sửa được ở trang Stations. Đã chạy lên DB local và server `192.168.4.10` (16/12/2026), checksum dữ liệu cũ không đổi.
 - [x] Chi phí công đoạn = Σ (`wo_config.time` × `station_cost`) (16/12/2026). Trạm có thời gian mà chưa có giá → để trống + cảnh báo. Test DB local: N33588101 → 133.081,31.
-- [ ] Công thức các cột Đơn giá 1 / 2 / 5 / 10 / 20 PCS và Phân loại (đang để trống; nếu cần lưu thì thêm cột vào `results_cost`).
+- [x] **Đơn giá sản xuất tại ADV (VND)** (16/12/2026):
+  - [x] 1PCS = Chi phí NVL + Chi phí nhân công + Chi phí công đoạn (mốc **100%**). Thiếu một trong 3 chi phí → để trống.
+  - [x] 2PCS = 1PCS × **97,50%**; 5PCS = 1PCS × **97,50%**; 10PCS = 1PCS × **95,00%**; 20PCS = 1PCS × **95,50%**. Làm tròn 2 chữ số.
+  - [x] Hiện % của từng cột ngay trên tiêu đề cột (100% / 97.50% / 97.50% / 95.00% / 95.50%).
+  - [x] Tính khi hiển thị từ 3 chi phí đã lưu (không thêm cột vào `results_cost`); bảng % khai báo một chỗ: `BomResultViewModel.PriceTiers`.
+  - Kiểm tra DB local: N33588101 → 1PCS 175.183,15; 2/5PCS 170.803,57; 10PCS 166.423,99; 20PCS 167.299,91. Item thiếu Chi phí công đoạn → 5 cột đơn giá để trống.
+- [ ] Công thức cột Phân loại.
 - [x] Bỏ ô select "Lựa chọn 1 / 2 / 3" đầu trang BOM (16/12/2026): nghiệp vụ không có lựa chọn, bấm Tính là tính luôn.
 - [x] Chạy `QES_create_tables.sql` trên database server `192.168.4.10` (16/12/2026). Server đã có sẵn 4 bảng kèm dữ liệu nên script chỉ tạo thêm `results_cost`; checksum 4 bảng cũ không đổi.
 

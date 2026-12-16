@@ -286,7 +286,7 @@ Chỉ hiện các item vừa tính (theo `itemIds` trên URL, thứ tự như kh
 |---|---|
 | Item | `item.Item_no` (link sang chi tiết Product) |
 | Mã bản vẽ | `item.dwg_no` |
-| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | Để trống — công thức bổ sung sau |
+| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | 1PCS = NVL + nhân công + công đoạn (100%); 2PCS = 1PCS × 97,50%; 5PCS × 97,50%; 10PCS × 95,00%; 20PCS × 95,50%. % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu), làm tròn 2 chữ số; thiếu một trong 3 chi phí → để trống. Tỷ lệ khai báo ở `BomResultViewModel.PriceTiers` |
 | Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
 | Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × 1.916, xem 5.6) |
 | Chi phí công đoạn (VND) | `results_cost.process_cost` (Σ time × giá công đoạn trạm, xem 5.6) |
@@ -498,7 +498,7 @@ Triển khai IIS:
 ## 11. Ngoài phạm vi / Hướng phát triển
 
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
-- Công thức các cột Đơn giá 1–20PCS và Phân loại trên trang kết quả tính BOM.
+- Công thức cột Phân loại trên trang kết quả tính BOM.
 - Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng).
 - Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (khi đó trang BOM có thể thêm cột Material Name).
 - Xuất Excel danh sách Products / Stations.
