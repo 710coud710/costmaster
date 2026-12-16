@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using costmaster.DTOs.Common;
 
 namespace costmaster.DTOs.MaterialItems;
 
@@ -28,9 +27,4 @@ public class MaterialItemRequest
 
     [Range(typeof(decimal), "0", "999999999999.999999")]
     public decimal? Bom { get; set; }
-}
-
-public class MaterialItemQuery : QueryParams
-{
-    public int? ItemId { get; set; }
 }

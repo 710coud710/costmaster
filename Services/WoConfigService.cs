@@ -1,5 +1,4 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
 using costmaster.DTOs.WoConfigs;
 using costmaster.Entities;
 using costmaster.Exceptions;
@@ -21,47 +20,24 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
             Id = w.Id, ItemId = w.ItemId, ItemNo = i != null ? i.ItemNo : null,
             StationId = w.StationId, StationCode = s != null ? s.StationCode : null,
             StationName = s != null ? s.StationName : null,
+            StationActive = s != null && s.IsActive,
             Time = w.Time, CreateAt = w.CreateAt, UpdateAt = w.UpdateAt,
         };
-
-    public Task<PagedResult<WoConfigDto>> GetListAsync(WoConfigQuery q)
-    {
-        var query = Query();
-        if (q.ItemId.HasValue) query = query.Where(x => x.ItemId == q.ItemId);
-        if (q.StationId.HasValue) query = query.Where(x => x.StationId == q.StationId);
-        if (!string.IsNullOrWhiteSpace(q.Search))
-        {
-            var s = q.Search.Trim();
-            query = query.Where(x => (x.ItemNo != null && x.ItemNo.Contains(s))
-                || (x.StationCode != null && x.StationCode.Contains(s))
-                || (x.StationName != null && x.StationName.Contains(s)));
-        }
-
-        query = q.SortKey switch
-        {
-            "itemno" => query.OrderByDir(x => x.ItemNo, q.Desc),
-            "stationcode" => query.OrderByDir(x => x.StationCode, q.Desc),
-            "time" => query.OrderByDir(x => x.Time, q.Desc),
-            "createat" => query.OrderByDir(x => x.CreateAt, q.Desc),
-            "updateat" => query.OrderByDir(x => x.UpdateAt, q.Desc),
-            _ => query.OrderByDir(x => x.Id, q.Desc),
-        };
-        return query.ToPagedAsync(q);
-    }
 
     public async Task<List<WoConfigDto>> GetByItemAsync(int itemId)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
             throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
-        return await Query().Where(x => x.ItemId == itemId).OrderBy(x => x.Id).ToListAsync();
+        return await Query().Where(x => x.ItemId == itemId)
+            .OrderBy(x => x.StationCode).ThenBy(x => x.Id).ToListAsync();
     }
 
-    public async Task<List<WoConfigDto>> GetByStationAsync(int stationId)
-    {
-        if (!await db.Stations.AnyAsync(s => s.Id == stationId))
-            throw new NotFoundException($"Station với id = {stationId} không tồn tại.");
-        return await Query().Where(x => x.StationId == stationId).OrderBy(x => x.Id).ToListAsync();
-    }
+    public async Task<List<StationOptionDto>> GetAvailableStationsAsync(int itemId)
+        => await db.Stations.AsNoTracking()
+            .Where(s => s.IsActive && !db.WoConfigs.Any(w => w.ItemId == itemId && w.StationId == s.Id))
+            .OrderBy(s => s.StationCode)
+            .Select(s => new StationOptionDto { Id = s.Id, StationCode = s.StationCode, StationName = s.StationName })
+            .ToListAsync();
 
     public async Task<WoConfigDto> GetByIdAsync(int id)
         => await Query().FirstOrDefaultAsync(x => x.Id == id)
@@ -80,7 +56,7 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
     {
         var entity = await db.WoConfigs.FindAsync(id)
                      ?? throw new NotFoundException($"WO config với id = {id} không tồn tại.");
-        await ValidateAsync(req, id);
+        await ValidateAsync(req, entity);
         entity.ItemId = req.ItemId!.Value;
         entity.StationId = req.StationId!.Value;
         entity.Time = req.Time!.Value;
@@ -96,19 +72,31 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
         await db.SaveChangesAsync();
     }
 
-    private async Task ValidateAsync(WoConfigRequest req, int? excludeId)
+    private const decimal MaxTime = 999999.9999m; // DECIMAL(10,4)
+
+    /// <param name="current">Bản ghi đang sửa (null khi tạo mới).</param>
+    private async Task ValidateAsync(WoConfigRequest req, WoConfig? current)
     {
         int itemId = req.ItemId!.Value, stationId = req.StationId!.Value;
+        var time = req.Time ?? throw new BadRequestException("Time là bắt buộc.");
+        if (time <= 0)
+            throw new BadRequestException("Time phải lớn hơn 0.");
+        if (time > MaxTime)
+            throw new BadRequestException($"Time tối đa {MaxTime} phút.");
+        if (decimal.Round(time, 4) != time)
+            throw new BadRequestException("Time tối đa 4 chữ số thập phân.");
 
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
             throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
 
         var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(s => s.Id == stationId)
                       ?? throw new NotFoundException($"Station với id = {stationId} không tồn tại.");
-        if (!station.IsActive)
-            throw new BadRequestException($"Station '{station.StationCode}' đang ngưng hoạt động.");
+        // Không thêm / chuyển công đoạn sang trạm đang ngưng; vẫn cho sửa time của công đoạn sẵn có.
+        if (!station.IsActive && (current is null || current.StationId != stationId))
+            throw new BadRequestException($"Trạm '{station.StationCode}' đang ngưng hoạt động, không thể thêm công đoạn.");
 
+        var excludeId = current?.Id ?? 0;
         if (await db.WoConfigs.AnyAsync(w => w.ItemId == itemId && w.StationId == stationId && w.Id != excludeId))
-            throw new ConflictException("Đã có cấu hình cho cặp item + station này.");
+            throw new ConflictException($"Item đã có công đoạn tại trạm '{station.StationCode}'.");
     }
 }

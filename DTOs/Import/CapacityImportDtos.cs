@@ -1,11 +1,5 @@
 namespace costmaster.DTOs.Import;
 
-public class ImportFileForm
-{
-    /// <summary>File .csv (UTF-8).</summary>
-    public IFormFile? File { get; set; }
-}
-
 public interface IImportResult
 {
     List<ImportError> Errors { get; }

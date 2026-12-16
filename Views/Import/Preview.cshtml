@@ -1,0 +1,214 @@
+@using costmaster.ViewModels.Import
+@model ImportPreviewViewModel
+@{
+    ViewData["Title"] = $"Kiểm tra file {Model.TypeLabel}";
+    var errors = Model.Errors;
+
+    // Một dòng số liệu dự kiến; dòng "Xóa" > 0 được tô màu cảnh báo.
+    void CountRow(string label, int value, bool warnIfPositive = false)
+    {
+        <tr class="@(warnIfPositive && value > 0 ? "table-warning fw-semibold" : "")">
+            <td>@label</td>
+            <td class="num">@value</td>
+        </tr>
+    }
+}
+
+<div class="page-header">
+    <h1>Kiểm tra file @Model.TypeLabel</h1>
+    <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Quay lại
+    </a>
+</div>
+
+<p class="text-muted">
+    <i class="bi bi-file-earmark-spreadsheet"></i> File: <strong>@Model.FileName</strong>
+</p>
+
+@if (Model.HasErrors)
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-x-octagon-fill me-1"></i>
+        File có <strong>@errors.Count</strong> lỗi, không có dữ liệu nào được ghi. Hãy sửa file rồi upload lại.
+    </div>
+
+    <div class="card mb-3">
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="num" style="width: 80px">Dòng</th>
+                        <th style="width: 160px">Cột</th>
+                        <th>Nội dung</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in errors.Take(ImportPreviewViewModel.MaxErrorsShown))
+                    {
+                        <tr>
+                            <td class="num">@e.Row</td>
+                            <td><code>@e.Column</code></td>
+                            <td>@e.Message</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (errors.Count > ImportPreviewViewModel.MaxErrorsShown)
+        {
+            <div class="card-footer small text-muted">
+                Chỉ hiển thị @ImportPreviewViewModel.MaxErrorsShown / @errors.Count lỗi đầu tiên.
+            </div>
+        }
+    </div>
+
+    <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-primary">
+        <i class="bi bi-arrow-repeat"></i> Chọn file khác
+    </a>
+}
+else
+{
+    var deleted = 0;
+    var changed = 0;
+
+    <div class="alert alert-success">
+        <i class="bi bi-check-circle-fill me-1"></i>
+        File hợp lệ. Dưới đây là kết quả dự kiến — dữ liệu <strong>chưa được ghi</strong> cho đến khi bấm "Xác nhận import".
+    </div>
+
+    if (Model.Capacity is { } c)
+    {
+        deleted = c.WoConfigs.Deleted;
+        changed = c.Items.Created + c.Items.Updated + c.WoConfigs.Created + c.WoConfigs.Updated + c.WoConfigs.Deleted;
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Tổng quan</div>
+                    <div class="card-body">
+                        <div class="mb-2">Số dòng dữ liệu: <strong>@c.TotalRows</strong></div>
+                        <div class="mb-1">Trạm trong file (@c.Stations.Count):</div>
+                        <div class="d-flex flex-wrap gap-1">
+                            @foreach (var s in c.Stations)
+                            {
+                                <span class="badge bg-secondary">@s</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Products (item)</div>
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            @{ CountRow("Tạo mới", c.Items.Created); }
+                            @{ CountRow("Cập nhật", c.Items.Updated); }
+                            @{ CountRow("Không đổi", c.Items.Unchanged); }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Công đoạn (wo_config)</div>
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            @{ CountRow("Tạo mới", c.WoConfigs.Created); }
+                            @{ CountRow("Cập nhật", c.WoConfigs.Updated); }
+                            @{ CountRow("Xóa", c.WoConfigs.Deleted, warnIfPositive: true); }
+                            @{ CountRow("Không đổi", c.WoConfigs.Unchanged); }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        if (deleted > 0)
+        {
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                <strong>@deleted công đoạn sẽ bị xóa</strong> vì ô tương ứng trong file để trống hoặc bằng 0.
+                File là nguồn dữ liệu chuẩn cho các item có trong file; item không có trong file không bị ảnh hưởng.
+            </div>
+        }
+    }
+    else if (Model.Bom is { } b)
+    {
+        deleted = b.MaterialItems.Deleted;
+        changed = b.MaterialItems.Created + b.MaterialItems.Updated + b.MaterialItems.Deleted;
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Tổng quan</div>
+                    <div class="card-body">
+                        <div class="mb-2">Số dòng dữ liệu: <strong>@b.TotalRows</strong></div>
+                        <div>Số item trong file: <strong>@b.Items</strong></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">Vật tư (material_item)</div>
+                    <table class="table table-sm mb-0">
+                        <tbody>
+                            @{ CountRow("Tạo mới", b.MaterialItems.Created); }
+                            @{ CountRow("Cập nhật", b.MaterialItems.Updated); }
+                            @{ CountRow("Xóa", b.MaterialItems.Deleted, warnIfPositive: true); }
+                            @{ CountRow("Không đổi", b.MaterialItems.Unchanged); }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        if (deleted > 0)
+        {
+            <div class="alert alert-warning">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                <strong>@deleted vật tư sẽ bị xóa</strong> vì không còn trong file.
+                File là nguồn dữ liệu chuẩn cho các item có trong file; item không có trong file không bị ảnh hưởng.
+            </div>
+        }
+    }
+
+    if (changed == 0)
+    {
+        <div class="alert alert-secondary">
+            <i class="bi bi-info-circle me-1"></i> Không có thay đổi nào so với dữ liệu hiện tại.
+        </div>
+    }
+
+    <div class="d-flex flex-wrap gap-2">
+        <form asp-action="Confirm" method="post" id="confirm-form">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <input type="hidden" name="type" value="@Model.Type" />
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-cloud-upload"></i> Xác nhận import
+            </button>
+        </form>
+        <form asp-action="Cancel" method="post">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <input type="hidden" name="type" value="@Model.Type" />
+            <button type="submit" class="btn btn-outline-secondary">
+                <i class="bi bi-x-lg"></i> Hủy
+            </button>
+        </form>
+    </div>
+    <div class="form-text">File tạm được giữ tối đa 1 giờ; quá thời gian này cần upload lại.</div>
+}
+
+@section Scripts {
+    <script>
+        // Khóa nút Xác nhận để tránh gửi 2 lần.
+        var confirmForm = document.getElementById('confirm-form');
+        if (confirmForm) {
+            confirmForm.addEventListener('submit', function () {
+                var btn = confirmForm.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang import...';
+            });
+        }
+    </script>
+}

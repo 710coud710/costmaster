@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using costmaster.DTOs.Common;
 
 namespace costmaster.DTOs.WoConfigs;
 
@@ -11,6 +10,8 @@ public class WoConfigDto
     public int StationId { get; set; }
     public string? StationCode { get; set; }
     public string? StationName { get; set; }
+    /// <summary>Trạm đang hoạt động (false nếu trạm ngưng hoặc không còn tồn tại).</summary>
+    public bool StationActive { get; set; }
     public decimal Time { get; set; }
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
@@ -28,8 +29,10 @@ public class WoConfigRequest
     public decimal? Time { get; set; }
 }
 
-public class WoConfigQuery : QueryParams
+/// <summary>Trạm có thể chọn khi thêm công đoạn cho item.</summary>
+public class StationOptionDto
 {
-    public int? ItemId { get; set; }
-    public int? StationId { get; set; }
+    public int Id { get; set; }
+    public string StationCode { get; set; } = null!;
+    public string StationName { get; set; } = null!;
 }

@@ -1,0 +1,94 @@
+@model costmaster.ViewModels.Items.ItemIndexViewModel
+@using System.Text.Encodings.Web
+@{
+    ViewData["Title"] = "Products";
+    var state = Model.State;
+    var q = Model.Query;
+    // Quay lại đúng trang / bộ lọc hiện tại sau khi xóa.
+    var returnUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+}
+
+<div class="page-header">
+    <h1>Products</h1>
+    <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm Product</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="get" asp-action="Index" class="row g-2 mb-3">
+            <div class="col-sm-8 col-md-6 col-lg-4">
+                <input type="search" name="search" value="@q.Search" class="form-control"
+                       placeholder="Tìm theo Item No, Dwg No, Description..." />
+            </div>
+            @* Giữ sắp xếp hiện tại, quay về trang 1 *@
+            @if (!string.IsNullOrEmpty(q.SortBy))
+            {
+                <input type="hidden" name="sortBy" value="@q.SortBy" />
+                <input type="hidden" name="sortDir" value="@q.SortDir" />
+            }
+            @if (q.PageSize != 20)
+            {
+                <input type="hidden" name="pageSize" value="@q.PageSize" />
+            }
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Tìm</button>
+                @if (!string.IsNullOrWhiteSpace(q.Search))
+                {
+                    <a asp-action="Index" class="btn btn-link">Xóa lọc</a>
+                }
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="table table-hover table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>@Html.SortHeader(state, "Item No", "itemNo")</th>
+                        <th>@Html.SortHeader(state, "Dwg No", "dwgNo")</th>
+                        <th>Description</th>
+                        <th class="num">@Html.SortHeader(state, "Số trạm", "stationCount")</th>
+                        <th class="num">@Html.SortHeader(state, "Tổng thời gian", "totalTime")</th>
+                        <th class="num">@Html.SortHeader(state, "Số vật tư", "materialCount")</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">Không có product nào.</td>
+                        </tr>
+                    }
+                    @foreach (var x in Model.Items)
+                    {
+                        <tr>
+                            <td><a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@x.ItemNo</a></td>
+                            <td>@x.DwgNo</td>
+                            <td class="text-truncate" style="max-width: 320px" title="@x.Description">@x.Description</td>
+                            <td class="num">@x.StationCount</td>
+                            <td class="num text-nowrap">
+                                @Fmt.Num(x.TotalTime) phút
+                                <span class="text-muted small">· @Fmt.Hours(x.TotalTime) h</span>
+                            </td>
+                            <td class="num">@x.MaterialCount</td>
+                            <td class="text-end text-nowrap">
+                                <a asp-action="Edit" asp-route-id="@x.Id" class="btn btn-sm btn-outline-primary">
+                                    <i class="bi bi-pencil"></i> Sửa
+                                </a>
+                                <form method="post" asp-action="Delete" asp-route-id="@x.Id" class="d-inline"
+                                      onsubmit="return confirm('Xóa product @(JavaScriptEncoder.Default.Encode(x.ItemNo))? Các vật tư của product cũng sẽ bị xóa.')">
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">
+                                        <i class="bi bi-trash"></i> Xóa
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <partial name="_Pager" model="Model.State" />
+    </div>
+</div>

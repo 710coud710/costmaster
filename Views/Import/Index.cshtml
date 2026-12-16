@@ -1,0 +1,127 @@
+@using costmaster.ViewModels.Import
+@model ImportIndexViewModel
+@{
+    ViewData["Title"] = "Upload File";
+    var isBom = Model.ActiveType == ImportTypes.Bom;
+    var maxBytes = Model.MaxFileSizeMB * 1024L * 1024L;
+
+    // Form chọn file dùng chung cho 2 tab (async vì có tag helper <form>).
+    async Task UploadForm(string type)
+    {
+        <form asp-action="Preview" asp-route-type="@type" method="post" enctype="multipart/form-data" class="import-form mt-3">
+            <input type="hidden" name="type" value="@type" />
+            <label for="file-@(type)" class="form-label fw-semibold">Chọn file .csv (tối đa @Model.MaxFileSizeMB MB)</label>
+            <div class="d-flex flex-wrap gap-2">
+                <input type="file" id="file-@(type)" name="file" accept=".csv" required
+                       data-max-bytes="@maxBytes" class="form-control" style="max-width: 480px" />
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-search"></i> Kiểm tra file
+                </button>
+            </div>
+            <div class="form-text">Bước 1: hệ thống kiểm tra file và hiển thị kết quả dự kiến, chưa ghi dữ liệu.
+                Bước 2: bấm "Xác nhận import" để ghi vào database.</div>
+        </form>
+    }
+}
+
+<div class="page-header">
+    <h1>Upload File</h1>
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link @(isBom ? "" : "active")" id="tab-capacity" type="button" role="tab"
+                data-bs-toggle="tab" data-bs-target="#pane-capacity" data-type="capacity"
+                aria-controls="pane-capacity" aria-selected="@(isBom ? "false" : "true")">
+            <i class="bi bi-clock-history"></i> Capacity
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link @(isBom ? "active" : "")" id="tab-bom" type="button" role="tab"
+                data-bs-toggle="tab" data-bs-target="#pane-bom" data-type="bom"
+                aria-controls="pane-bom" aria-selected="@(isBom ? "true" : "false")">
+            <i class="bi bi-layers"></i> BOM
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content card border-top-0 rounded-0 rounded-bottom">
+    @* ---------- Capacity ---------- *@
+    <div class="tab-pane fade card-body @(isBom ? "" : "show active")" id="pane-capacity" role="tabpanel" aria-labelledby="tab-capacity">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <h2 class="h6 fw-semibold mb-2">File capacity → Products và công đoạn (thời gian theo trạm)</h2>
+            <a asp-action="Sample" asp-route-type="capacity" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-download"></i> Tải file mẫu
+            </a>
+        </div>
+        <p class="mb-1">Header:</p>
+        <pre class="bg-light border rounded p-2 small mb-2">no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024</pre>
+        <ul class="small mb-0">
+            <li>Bắt buộc có cột <code>item_no</code>, <code>dwg_no</code>. Các cột <code>no</code>, <code>name</code>, <code>total_h</code>, <code>classify</code> không được lưu.</li>
+            <li><strong>Mọi cột khác là mã trạm</strong> (<code>station_code</code>) và phải có trong danh sách Stations.</li>
+            <li>Mỗi dòng: <code>item_no</code> chưa có thì tạo Product mới, đã có thì cập nhật <code>dwg_no</code>. <code>item_no</code> không được trùng trong file.</li>
+            <li>Ô giao giữa item và trạm: <strong>rỗng hoặc 0</strong> = item không đi qua trạm (xóa công đoạn nếu đang có);
+                <strong>&gt; 0</strong> = thời gian tính bằng <strong>phút</strong> (tối đa 4 chữ số thập phân).</li>
+            <li>Giá trị âm, không phải số, hoặc có thời gian ở trạm đang ngưng hoạt động → lỗi.</li>
+        </ul>
+        @{ await UploadForm(ImportTypes.Capacity); }
+    </div>
+
+    @* ---------- BOM ---------- *@
+    <div class="tab-pane fade card-body @(isBom ? "show active" : "")" id="pane-bom" role="tabpanel" aria-labelledby="tab-bom">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <h2 class="h6 fw-semibold mb-2">File BOM → Vật tư của Products</h2>
+            <a asp-action="Sample" asp-route-type="bom" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-download"></i> Tải file mẫu
+            </a>
+        </div>
+        <p class="mb-1">Header:</p>
+        <pre class="bg-light border rounded p-2 small mb-2">item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom</pre>
+        <ul class="small mb-0">
+            <li>Bắt buộc có cột <code>item_no</code>, <code>dwg_no</code>, <code>material_item</code>, <code>weight</code>, <code>bom</code>.
+                Các cột <code>qty</code>, <code>material_name</code>, <code>material_information</code> chưa được lưu.</li>
+            <li>Item phải <strong>đã có</strong> (import capacity trước); import BOM không tạo Product. <code>dwg_no</code> nếu có giá trị phải khớp với Product.</li>
+            <li><code>weight</code>, <code>bom</code>: số ≥ 0, tối đa 6 chữ số thập phân; để trống = không có giá trị.</li>
+            <li>File là nguồn dữ liệu chuẩn cho các item có trong file: vật tư mới được tạo, vật tư thay đổi được cập nhật,
+                <strong>vật tư cũ không còn trong file sẽ bị xóa</strong>. Item không có trong file không bị ảnh hưởng.</li>
+            <li><code>material_item</code> không được lặp lại trong cùng một item.</li>
+        </ul>
+        @{ await UploadForm(ImportTypes.Bom); }
+    </div>
+</div>
+
+<div class="small text-muted mt-3">
+    <i class="bi bi-info-circle"></i>
+    File <code>.csv</code> mã hóa UTF-8, phân cách bằng dấu phẩy, số thập phân dùng dấu chấm (vd. <code>0.5</code>, <code>17.2</code>).
+    Toàn bộ file được kiểm tra trước; có bất kỳ lỗi nào thì không có dữ liệu nào được ghi. Số dòng trong thông báo lỗi tính cả dòng header là dòng 1.
+</div>
+
+@section Scripts {
+    <script>
+        // Giữ tab đang mở trên URL (F5 / bookmark vẫn đúng tab).
+        document.querySelectorAll('button[data-bs-toggle="tab"]').forEach(function (btn) {
+            btn.addEventListener('shown.bs.tab', function () {
+                var url = new URL(window.location.href);
+                url.searchParams.set('type', btn.dataset.type);
+                history.replaceState(null, '', url);
+            });
+        });
+
+        // Kiểm tra kích thước file trước khi gửi; khóa nút để tránh gửi 2 lần.
+        document.querySelectorAll('form.import-form').forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                var input = form.querySelector('input[type="file"]');
+                var file = input.files && input.files[0];
+                var max = Number(input.dataset.maxBytes);
+                if (file && max && file.size > max) {
+                    e.preventDefault();
+                    alert('File vượt quá @Model.MaxFileSizeMB MB.');
+                    return;
+                }
+                var btn = form.querySelector('button[type="submit"]');
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang kiểm tra...';
+            });
+        });
+    </script>
+}

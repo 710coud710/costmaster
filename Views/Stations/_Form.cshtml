@@ -1,0 +1,29 @@
+@model costmaster.ViewModels.Stations.StationFormViewModel
+@*
+    Các trường dùng chung cho Create / Edit (đặt bên trong <form>).
+*@
+<div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <label asp-for="StationCode" class="form-label"></label> <span class="text-danger">*</span>
+        <input asp-for="StationCode" class="form-control" maxlength="50" autofocus />
+        <span asp-validation-for="StationCode" class="text-danger small"></span>
+    </div>
+    <div class="col-md-8">
+        <label asp-for="StationName" class="form-label"></label> <span class="text-danger">*</span>
+        <input asp-for="StationName" class="form-control" maxlength="100" />
+        <span asp-validation-for="StationName" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" rows="3" maxlength="255"></textarea>
+        <span asp-validation-for="Description" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <div class="form-check form-switch">
+            <input asp-for="IsActive" class="form-check-input" />
+            <label asp-for="IsActive" class="form-check-label"></label>
+        </div>
+    </div>
+</div>

@@ -14,6 +14,7 @@ public class StationService(AppDbContext db) : IStationService
     {
         Id = x.Id, StationCode = x.StationCode, StationName = x.StationName, Description = x.Description,
         IsActive = x.IsActive, CreateAt = x.CreateAt, UpdateAt = x.UpdateAt,
+        ItemCount = db.WoConfigs.Count(w => w.StationId == x.Id),
     });
 
     public Task<PagedResult<StationDto>> GetListAsync(StationQuery q)
@@ -31,6 +32,7 @@ public class StationService(AppDbContext db) : IStationService
         {
             "stationcode" => query.OrderByDir(x => x.StationCode, q.Desc),
             "stationname" => query.OrderByDir(x => x.StationName, q.Desc),
+            "itemcount" => query.OrderByDir(x => x.ItemCount, q.Desc),
             "createat" => query.OrderByDir(x => x.CreateAt, q.Desc),
             "updateat" => query.OrderByDir(x => x.UpdateAt, q.Desc),
             _ => query.OrderByDir(x => x.Id, q.Desc),
@@ -72,8 +74,9 @@ public class StationService(AppDbContext db) : IStationService
     public async Task DeleteAsync(int id)
     {
         var entity = await FindAsync(id);
-        if (await db.WoConfigs.AnyAsync(w => w.StationId == id))
-            throw new ConflictException($"Station '{entity.StationCode}' còn cấu hình công đoạn (wo_config). Hãy ngưng hoạt động thay vì xóa.");
+        var used = await db.WoConfigs.CountAsync(w => w.StationId == id);
+        if (used > 0)
+            throw new ConflictException($"Không thể xóa trạm '{entity.StationCode}' vì còn {used} công đoạn (wo_config) đang dùng. Hãy dùng nút Tắt để ngưng hoạt động thay vì xóa.");
         db.Stations.Remove(entity);
         await db.SaveChangesAsync();
     }

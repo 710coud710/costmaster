@@ -1,0 +1,30 @@
+@model costmaster.ViewModels.Stations.StationFormViewModel
+@{
+    ViewData["Title"] = "Sửa Station";
+    var id = ViewData["Id"];
+    // Danh sách đang xem trước khi vào form (controller chỉ nhận URL nội bộ).
+    var returnUrl = ViewData["ReturnUrl"] as string;
+    var backUrl = returnUrl ?? Url.Action("Index");
+}
+
+<div class="page-header">
+    <h1>Sửa Station</h1>
+    <a href="@backUrl" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Danh sách</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form asp-action="Edit" asp-route-id="@id" method="post">
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            <partial name="_Form" model="Model" />
+            <div class="mt-4 d-flex gap-2">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Lưu</button>
+                <a href="@backUrl" class="btn btn-outline-secondary">Hủy</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

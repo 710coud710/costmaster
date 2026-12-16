@@ -1,5 +1,4 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
 using costmaster.DTOs.MaterialItems;
 using costmaster.Entities;
 using costmaster.Exceptions;
@@ -21,29 +20,6 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
             CreateAt = m.CreateAt, UpdateAt = m.UpdateAt,
         };
 
-    public Task<PagedResult<MaterialItemDto>> GetListAsync(MaterialItemQuery q)
-    {
-        var query = Query();
-        if (q.ItemId.HasValue) query = query.Where(x => x.ItemId == q.ItemId);
-        if (!string.IsNullOrWhiteSpace(q.Search))
-        {
-            var s = q.Search.Trim();
-            query = query.Where(x => x.MaterialNo.Contains(s) || (x.ItemNo != null && x.ItemNo.Contains(s)));
-        }
-
-        query = q.SortKey switch
-        {
-            "materialno" => query.OrderByDir(x => x.MaterialNo, q.Desc),
-            "weight" => query.OrderByDir(x => x.Weight, q.Desc),
-            "bom" => query.OrderByDir(x => x.Bom, q.Desc),
-            "itemno" => query.OrderByDir(x => x.ItemNo, q.Desc),
-            "createat" => query.OrderByDir(x => x.CreateAt, q.Desc),
-            "updateat" => query.OrderByDir(x => x.UpdateAt, q.Desc),
-            _ => query.OrderByDir(x => x.Id, q.Desc),
-        };
-        return query.ToPagedAsync(q);
-    }
-
     public async Task<List<MaterialItemDto>> GetByItemAsync(int itemId)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
@@ -57,6 +33,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
 
     public async Task<MaterialItemDto> CreateAsync(MaterialItemRequest req)
     {
+        ValidateNumbers(req);
         await EnsureItemExistsAsync(req.ItemId!.Value);
         await EnsureUniqueAsync(req.ItemId!.Value, req.MaterialNo.Trim(), null);
         var entity = new MaterialItem();
@@ -70,6 +47,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     {
         var entity = await db.MaterialItems.FindAsync(id)
                      ?? throw new NotFoundException($"Material item với id = {id} không tồn tại.");
+        ValidateNumbers(req);
         await EnsureItemExistsAsync(req.ItemId!.Value);
         await EnsureUniqueAsync(req.ItemId!.Value, req.MaterialNo.Trim(), id);
         Apply(entity, req);
@@ -91,6 +69,24 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
         e.MaterialNo = r.MaterialNo.Trim();
         e.Weight = r.Weight;
         e.Bom = r.Bom;
+    }
+
+    private const decimal MaxValue = 999999999999.999999m; // DECIMAL(18,6)
+
+    /// <summary>weight, bom: số ≥ 0, tối đa 6 chữ số thập phân (không tự làm tròn).</summary>
+    private static void ValidateNumbers(MaterialItemRequest r)
+    {
+        Check(r.Weight, "Weight");
+        Check(r.Bom, "BOM");
+
+        static void Check(decimal? v, string name)
+        {
+            if (v is null) return;
+            if (v < 0) throw new BadRequestException($"{name} phải là số ≥ 0.");
+            if (v > MaxValue) throw new BadRequestException($"{name} vượt quá giá trị cho phép.");
+            if (decimal.Round(v.Value, 6) != v.Value)
+                throw new BadRequestException($"{name} tối đa 6 chữ số thập phân.");
+        }
     }
 
     private async Task EnsureUniqueAsync(int itemId, string materialNo, int? excludeId)

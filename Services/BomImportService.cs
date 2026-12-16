@@ -54,6 +54,13 @@ public class BomImportService(AppDbContext db) : IBomImportService
             .ToList();
         result.TotalRows = dataRows.Count;
 
+        // File chỉ có header: không có gì để import → báo lỗi thay vì "thành công 0 dòng".
+        if (dataRows.Count == 0)
+        {
+            errors.Add(new ImportError(1, null, "File không có dòng dữ liệu nào (chỉ có dòng header)."));
+            return result;
+        }
+
         string Cell(List<string> cells, string name) => col[name] < cells.Count ? cells[col[name]].Trim() : "";
 
         var itemNos = dataRows.Select(r => Cell(r.cells, "item_no")).Where(x => x.Length > 0).Distinct().ToList();

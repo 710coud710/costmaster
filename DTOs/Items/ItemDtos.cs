@@ -10,6 +10,13 @@ public class ItemDto
     public string? Description { get; set; }
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
+
+    /// <summary>Số wo_config (số trạm item đi qua).</summary>
+    public int StationCount { get; set; }
+    /// <summary>Tổng thời gian các công đoạn (phút).</summary>
+    public decimal TotalTime { get; set; }
+    /// <summary>Số material_item của item.</summary>
+    public int MaterialCount { get; set; }
 }
 
 /// <summary>Body dùng chung cho tạo và cập nhật.</summary>

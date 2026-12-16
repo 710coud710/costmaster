@@ -60,7 +60,7 @@ erDiagram
 
 ## 3. Chi tiết các bảng
 
-> Kiểu dữ liệu dưới đây là **đề xuất** (theo SQL Server), vì sơ đồ gốc chưa ghi kiểu dữ liệu.
+> Kiểu dữ liệu dưới đây là kiểu **thực tế** trong [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) (SQL Server). Cột `create_at` của mọi bảng có mặc định `GETUTCDATE()` (lưu UTC).
 >
 > **Không dùng ràng buộc khóa ngoại (FK).** Mỗi bảng chỉ có khóa chính `Id` (INT IDENTITY); các cột `*_id` chỉ lưu giá trị `Id` của bảng liên quan, việc đảm bảo tính hợp lệ do tầng ứng dụng xử lý.
 
@@ -72,7 +72,6 @@ erDiagram
 | `Item_no` | NVARCHAR(50) | UNIQUE | Không | Mã sản phẩm |
 | `dwg_no` | NVARCHAR(50) | | Có | Số bản vẽ (drawing number) |
 | `description` | NVARCHAR(255) | | Có | Mô tả sản phẩm |
-| `Item 3` | — | | — | ⚠️ Cột chưa đặt tên (placeholder), cần xác định lại hoặc xóa |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 
@@ -96,19 +95,19 @@ erDiagram
 | `station_code` | NVARCHAR(50) | UNIQUE | Không | Mã trạm |
 | `station_name` | NVARCHAR(100) | | Không | Tên trạm |
 | `description` | NVARCHAR(255) | | Có | Mô tả trạm |
-| `isactive` | BIT | | Không | Trạng thái hoạt động (1 = đang dùng, 0 = ngưng) |
+| `isactive` | BIT | | Không | Trạng thái hoạt động (1 = đang dùng, 0 = ngưng), mặc định 1 |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
-> **Station không được trùng nhau:** mỗi trạm chỉ có một bản ghi, `station_code` là **UNIQUE** (ràng buộc `UQ_station_station_code`). API trả **409 Conflict** khi tạo / sửa trùng mã; script import dữ liệu ban đầu chỉ thêm các mã chưa có.
+> **Station không được trùng nhau:** mỗi trạm chỉ có một bản ghi, `station_code` là **UNIQUE** (ràng buộc `UQ_station_station_code`). Màn hình Stations báo lỗi ngay dưới ô Station Code khi thêm / sửa trùng mã; script tạo dữ liệu ban đầu chỉ thêm các mã chưa có.
 
 ### 3.4. `wo_config` — Cấu hình công đoạn
 
 | Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
 |---|---|---|---|---|
 | `Id` | INT IDENTITY | PK | Không | Khóa chính |
-| `item_id` | INT | | Không | `Id` của sản phẩm (tham chiếu `item.Id`, không đặt FK) |
-| `station_id` | INT | | Không | `Id` của trạm sản xuất (tham chiếu `station.Id`, không đặt FK) |
+| `item_id` | INT | UNIQUE (`item_id`, `station_id`) | Không | `Id` của sản phẩm (tham chiếu `item.Id`, không đặt FK) |
+| `station_id` | INT | INDEX | Không | `Id` của trạm sản xuất (tham chiếu `station.Id`, không đặt FK) |
 | `time` | DECIMAL(10,4) | | Không | Thời gian gia công của item tại trạm, đơn vị **phút**, > 0. Lưu đúng giá trị từ file import, không làm tròn |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
@@ -132,7 +131,7 @@ Các quan hệ trên chỉ là quan hệ **logic** thông qua cột ID; database
 
 ### 5.1. File capacity → `item`, `wo_config`
 
-Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`docs/capacity.csv`](../docs/capacity.csv)). Chi tiết API xem [`api.md` – mục 5](./api.md#5-import-capacity-csv).
+Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`docs/capacity.csv`](../docs/capacity.csv)). Quy tắc import xem [`spec.md` – mục 6.3](./spec.md#63-import-file-capacity--item-wo_config).
 
 | Cột trong file | Cột trong database |
 |---|---|
@@ -147,7 +146,7 @@ Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`
 
 ### 5.2. File BOM → `material_item`
 
-Mẫu: [`docs/bom.csv`](../docs/bom.csv). Chi tiết API xem [`api.md` – mục 6](./api.md#6-import-bom-csv). Item phải đã có (từ file capacity).
+Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – mục 6.4](./spec.md#64-import-file-bom--material_item). Item phải đã có (từ file capacity).
 
 | Cột trong file | Cột trong database |
 |---|---|
@@ -157,10 +156,9 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Chi tiết API xem [`api.md` – mục
 | `bom` | `material_item.bom` |
 | `qty`, `material_name`, `material_information` | Chưa lưu |
 
-## 6. Ghi chú / Đề xuất
+## 6. Ghi chú
 
-- Cột `Item 3` trong bảng `item` có vẻ là cột mặc định chưa đổi tên, cần làm rõ.
-- Nên đặt **UNIQUE (`item_id`, `station_id`)** trên `wo_config` để tránh cấu hình trùng một item tại cùng một trạm.
+- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`).
 - Nên thống nhất cách đặt tên cột (hiện có cả `Item_id` và `item_id`, `Id` và `Item_no`) — ví dụ dùng toàn bộ snake_case chữ thường.
-- `create_at` / `update_at` nên đổi thành `created_at` / `updated_at` cho đúng chuẩn, đặt mặc định `create_at = GETDATE()`.
-- Cân nhắc đánh index cho các cột ID tham chiếu (`material_item.Item_id`, `wo_config.item_id`, `wo_config.station_id`) để tăng tốc truy vấn JOIN.
+- Đã có index cho các cột ID tham chiếu: `IX_material_item_Item_id`, `IX_wo_config_station_id`; `wo_config.item_id` dùng index của ràng buộc `UQ_wo_config_item_station`.
+- `create_at` / `update_at` có thể đổi tên thành `created_at` / `updated_at` cho đúng chuẩn; nếu đổi vẫn giữ mặc định `GETUTCDATE()` (UTC).

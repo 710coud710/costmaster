@@ -12,6 +12,8 @@ public class StationDto
     public bool IsActive { get; set; }
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
+    /// <summary>Số wo_config (công đoạn) đang dùng trạm này.</summary>
+    public int ItemCount { get; set; }
 }
 
 public class StationRequest
@@ -26,12 +28,6 @@ public class StationRequest
     public string? Description { get; set; }
 
     public bool IsActive { get; set; } = true;
-}
-
-public class StationActiveRequest
-{
-    [Required]
-    public bool? IsActive { get; set; }
 }
 
 public class StationQuery : QueryParams

@@ -111,6 +111,8 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
             if (rowOk) parsed.Add(new ParsedRow(rowNo, itemNo, dwgNo.Length == 0 ? null : dwgNo, times));
         }
 
+        // File chỉ có header: không có gì để import → báo lỗi thay vì "thành công 0 dòng".
+        if (result.TotalRows == 0) errors.Add(new ImportError(1, null, "File không có dòng dữ liệu nào (chỉ có dòng header)."));
         if (errors.Count > 0) return result;
 
         // ---------- So sánh với database ----------
