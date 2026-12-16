@@ -267,11 +267,12 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - Trình duyệt chặn và báo khi chưa tick dòng nào ("Vui lòng chọn ít nhất 1 dòng."); server kiểm tra lại.
 - Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
 - Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem), rồi lưu vào `results_cost` trong một transaction: chưa có dòng → thêm; có rồi → cập nhật (`update_at` = lúc tính lại).
-- **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn 2 chữ số. `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
+- **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn tổng đến hàng đơn vị (xem quy tắc làm tròn bên dưới). `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
   - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó để trống (NULL), các item khác vẫn tính; trang kết quả hiện thông báo liệt kê item và lý do.
   - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
-- **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **1.916 VND/phút** (hằng số `BomService.LaborRatePerMinute`), làm tròn 2 chữ số. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
-- **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × `station.station_cost` (VND / phút), làm tròn 2 chữ số. Trạm có `time > 0` mà chưa có giá (`station_cost` NULL, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
+- **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **1.916 VND/phút** (hằng số `BomService.LaborRatePerMinute`), làm tròn đến hàng đơn vị. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
+- **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × `station.station_cost` (VND / phút), làm tròn tổng đến hàng đơn vị. Trạm có `time > 0` mà chưa có giá (`station_cost` NULL, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
+- **Quy tắc làm tròn** 3 chi phí trên: làm tròn **tổng** đến hàng đơn vị VND như `ROUND(x, 0)` của Excel, `.5` làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921). Làm tròn trước khi lưu `results_cost` (hàm `BomService.RoundVnd`). Kết quả lưu trước quy tắc này cần bấm Tính lại.
 - Thành công → thông báo "Đã tính N item." và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
 - Hai lần Tính cùng lúc cho cùng item mới (vi phạm UNIQUE) → rollback, báo "Dữ liệu vừa bị thay đổi bởi thao tác khác...".
 - Chưa có cột Material Name vì bảng `material_item` chưa lưu `material_name` (xem 6.4, 11).
@@ -286,7 +287,7 @@ Chỉ hiện các item vừa tính (theo `itemIds` trên URL, thứ tự như kh
 |---|---|
 | Item | `item.Item_no` (link sang chi tiết Product) |
 | Mã bản vẽ | `item.dwg_no` |
-| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | 1PCS = NVL + nhân công + công đoạn (100%); 2PCS = 1PCS × 97,50%; 5PCS × 97,50%; 10PCS × 95,00%; 20PCS × 95,50%. % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu), làm tròn 2 chữ số; thiếu một trong 3 chi phí → để trống. Tỷ lệ khai báo ở `BomResultViewModel.PriceTiers` |
+| Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | 1PCS = NVL + nhân công + công đoạn (100%); 2PCS = 1PCS × 97,50%; 5PCS × 97,50%; 10PCS × 95,00%; 20PCS × 95,50%. % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu); **làm tròn theo trăm đồng** như `ROUND(x, -2)` của Excel (271,350 → 271,400): 1PCS = ROUND(tổng 3 chi phí, -2), các cột khác = ROUND(1PCS đã làm tròn × %, -2); thiếu một trong 3 chi phí → để trống. Tỷ lệ khai báo ở `BomResultViewModel.PriceTiers` |
 | Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
 | Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × 1.916, xem 5.6) |
 | Chi phí công đoạn (VND) | `results_cost.process_cost` (Σ time × giá công đoạn trạm, xem 5.6) |

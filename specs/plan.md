@@ -129,10 +129,12 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 - [x] Chi phí công đoạn = Σ (`wo_config.time` × `station_cost`) (16/12/2026). Trạm có thời gian mà chưa có giá → để trống + cảnh báo. Test DB local: N33588101 → 133.081,31.
 - [x] **Đơn giá sản xuất tại ADV (VND)** (16/12/2026):
   - [x] 1PCS = Chi phí NVL + Chi phí nhân công + Chi phí công đoạn (mốc **100%**). Thiếu một trong 3 chi phí → để trống.
-  - [x] 2PCS = 1PCS × **97,50%**; 5PCS = 1PCS × **97,50%**; 10PCS = 1PCS × **95,00%**; 20PCS = 1PCS × **95,50%**. Làm tròn 2 chữ số.
+  - [x] 2PCS = 1PCS × **97,50%**; 5PCS = 1PCS × **97,50%**; 10PCS = 1PCS × **95,00%**; 20PCS = 1PCS × **95,50%**. Làm tròn theo trăm đồng (xem quy tắc làm tròn bên dưới).
   - [x] Hiện % của từng cột ngay trên tiêu đề cột (100% / 97.50% / 97.50% / 95.00% / 95.50%).
   - [x] Tính khi hiển thị từ 3 chi phí đã lưu (không thêm cột vào `results_cost`); bảng % khai báo một chỗ: `BomResultViewModel.PriceTiers`.
-  - Kiểm tra DB local: N33588101 → 1PCS 175.183,15; 2/5PCS 170.803,57; 10PCS 166.423,99; 20PCS 167.299,91. Item thiếu Chi phí công đoạn → 5 cột đơn giá để trống.
+  - Kiểm tra DB local (trước khi có quy tắc làm tròn): N33588101 → 1PCS 175.183,15; 2/5PCS 170.803,57; 10PCS 166.423,99; 20PCS 167.299,91. Item thiếu Chi phí công đoạn → 5 cột đơn giá để trống. Theo quy tắc làm tròn mới (tính tay): 175.200 / 170.800 / 170.800 / 166.400 / 167.300.
+- [x] **Quy tắc làm tròn** Chi phí NVL, Chi phí nhân công, Chi phí công đoạn (16/12/2026): làm tròn đến hàng đơn vị VND như `ROUND(x, 0)` của Excel (.5 làm tròn ra xa số 0): 74,920.62 → 74,921. Làm tròn **tổng** của từng chi phí (không làm tròn từng vật tư / từng trạm), trước khi lưu vào `results_cost`; Hàm `BomService.RoundVnd`. Kết quả đã lưu trước đó (2 số lẻ) cần bấm Tính lại.
+- [x] **Quy tắc làm tròn Đơn giá 1PCS – 20PCS** (16/12/2026): làm tròn theo **trăm đồng** như `ROUND(x, -2)` của Excel (50 làm tròn lên): 271,350 → 271,400; 271,349 → 271,300. 1PCS = ROUND(NVL + nhân công + công đoạn, -2); 2/5/10/20PCS = ROUND(1PCS đã làm tròn × %, -2). Hàm `PriceTier.RoundHundred`; chỉ đổi lúc hiển thị, không cần Tính lại.
 - [ ] Công thức cột Phân loại.
 - [x] Bỏ ô select "Lựa chọn 1 / 2 / 3" đầu trang BOM (16/12/2026): nghiệp vụ không có lựa chọn, bấm Tính là tính luôn.
 - [x] Chạy `QES_create_tables.sql` trên database server `192.168.4.10` (16/12/2026). Server đã có sẵn 4 bảng kèm dữ liệu nên script chỉ tạo thêm `results_cost`; checksum 4 bảng cũ không đổi.

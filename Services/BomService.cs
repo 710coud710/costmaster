@@ -138,7 +138,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
     /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <see cref="LaborRatePerMinute"/>.
     /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
-    /// Làm tròn 2 chữ số; lý do để trống trả về qua <paramref name="problems"/>.
+    /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
     /// </summary>
     private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
         List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
@@ -167,7 +167,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
 
         problems = [];
         decimal? material = null, labor = null;
-        if (materialProblems.Count == 0) material = Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        if (materialProblems.Count == 0) material = RoundVnd(total);
         else problems.Add("Chi phí NVL — " + string.Join(", ", materialProblems));
 
         decimal? process = null;
@@ -178,20 +178,25 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts) : I
         }
         else
         {
-            labor = Math.Round(totalMinutes * LaborRatePerMinute, 2, MidpointRounding.AwayFromZero);
+            labor = RoundVnd(totalMinutes * LaborRatePerMinute);
 
             var noCost = times.Where(t => t.Time > 0 && stations.GetValueOrDefault(t.StationId).Cost is null)
                 .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : $"trạm id {t.StationId}")
                 .ToList();
             if (noCost.Count == 0)
-                process = Math.Round(times.Sum(t => t.Time * (stations.GetValueOrDefault(t.StationId).Cost ?? 0)),
-                    2, MidpointRounding.AwayFromZero);
+                process = RoundVnd(times.Sum(t => t.Time * (stations.GetValueOrDefault(t.StationId).Cost ?? 0)));
             else
                 problems.Add($"Chi phí công đoạn — trạm chưa có giá công đoạn: {string.Join(", ", noCost)}");
         }
 
         return (material, labor, process);
     }
+
+    /// <summary>
+    /// Làm tròn tổng chi phí đến hàng đơn vị VND như ROUND(x, 0) của Excel:
+    /// .5 làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921).
+    /// </summary>
+    private static decimal RoundVnd(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
 
     private record StationTime(int ItemId, int StationId, decimal Time);
 
