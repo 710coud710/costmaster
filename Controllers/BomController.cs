@@ -68,7 +68,7 @@ public class BomController(IBomService bomService) : AppController
             var done = await bomService.CalculateAsync(ids);
             Success($"Đã tính {done.ItemIds.Count} item.");
             if (done.Warnings.Count > 0)
-                Info("Chưa tính được Chi phí NVL (để trống) cho: " + string.Join(" | ", done.Warnings));
+                Info("Một số chi phí để trống: " + string.Join(" | ", done.Warnings));
             // Post / Redirect / Get: F5 trang kết quả chỉ đọc lại, không tính lại.
             return LocalRedirect(ResultUrl(done.ItemIds));
         }

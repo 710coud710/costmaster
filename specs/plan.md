@@ -124,7 +124,8 @@ Mục tiêu: mỗi dòng có ô chọn ở đầu; bấm **Tính** sẽ tính ri
 **Còn chờ:**
 
 - [x] Chi phí NVL = Σ giá (store `getPriceProduct`, SKU = `material_no`) × `bom` (16/12/2026). Vật tư thiếu giá / BOM, giá không phải VND hoặc SKU nhiều giá → để trống + cảnh báo. Test DB local với store giả: 5/5 trường hợp đúng, store lỗi → không ghi gì.
-- [ ] Công thức Chi phí nhân công / công đoạn (`BomService.Compute`, hiện trả NULL).
+- [x] Chi phí nhân công = Σ `wo_config.time` (Total, phút) × 1.916 VND/phút (16/12/2026). Chưa có thời gian công đoạn → để trống + cảnh báo. Test DB local: N33588101 16,8 phút → 32.188,80.
+- [ ] Công thức Chi phí công đoạn (`BomService.Compute`, hiện trả NULL).
 - [ ] Công thức các cột Đơn giá 1 / 2 / 5 / 10 / 20 PCS và Phân loại (đang để trống; nếu cần lưu thì thêm cột vào `results_cost`).
 - [ ] Các lựa chọn thật của ô select đầu trang (đang là "Lựa chọn 1 / 2 / 3"; giá trị chưa được lưu).
 - [x] Chạy `QES_create_tables.sql` trên database server `192.168.4.10` (16/12/2026). Server đã có sẵn 4 bảng kèm dữ liệu nên script chỉ tạo thêm `results_cost`; checksum 4 bảng cũ không đổi.

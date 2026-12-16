@@ -68,6 +68,13 @@ public class BomService(AppDbContext db) : IBomService
         if (noMaterial.Count > 0)
             throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
 
+        // Tổng thời gian công đoạn (phút) của từng item = cột Total trên trang kết quả.
+        var totalTimes = await db.WoConfigs.AsNoTracking()
+            .Where(w => ids.Contains(w.ItemId))
+            .GroupBy(w => w.ItemId)
+            .Select(g => new { ItemId = g.Key, Total = g.Sum(w => w.Time) })
+            .ToDictionaryAsync(x => x.ItemId, x => x.Total);
+
         // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
         var prices = await LoadPricesAsync();
         var itemNo = items.ToDictionary(i => i.Id, i => i.ItemNo);
@@ -77,7 +84,7 @@ public class BomService(AppDbContext db) : IBomService
         var existing = await db.ResultCosts.Where(r => ids.Contains(r.ItemId)).ToDictionaryAsync(r => r.ItemId);
         foreach (var id in ids)
         {
-            var cost = Compute(materials[id].ToList(), prices, out var problems);
+            var cost = Compute(materials[id].ToList(), prices, totalTimes.GetValueOrDefault(id), out var problems);
             if (problems.Count > 0)
                 warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
             if (existing.TryGetValue(id, out var row))
@@ -119,39 +126,51 @@ public class BomService(AppDbContext db) : IBomService
         }
     }
 
+    /// <summary>Giá nhân công (VND / phút).</summary>
+    public const decimal LaborRatePerMinute = 1916m;
+
     /// <summary>
-    /// Chi phí của một item từ toàn bộ vật tư của nó.
-    /// Chi phí NVL = Σ Price(SKU = material_no) × bom, làm tròn 2 chữ số.
-    /// Chỉ cần một vật tư thiếu BOM, chưa có giá, giá không phải VND hoặc có nhiều giá khác nhau
-    /// → Chi phí NVL để trống (không hiện con số sai), lý do trả về qua <paramref name="problems"/>.
-    /// Chi phí nhân công / công đoạn: TODO công thức (bổ sung sau) → NULL.
+    /// Chi phí của một item.
+    /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,
+    ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
+    /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <see cref="LaborRatePerMinute"/>.
+    ///   Item chưa có thời gian công đoạn → để trống.
+    /// - Chi phí công đoạn: TODO công thức (bổ sung sau) → NULL.
+    /// Làm tròn 2 chữ số; lý do để trống trả về qua <paramref name="problems"/>.
     /// </summary>
     private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
-        List<MaterialItem> materials, ILookup<string, PriceQuoteDto> prices, out List<string> problems)
+        List<MaterialItem> materials, ILookup<string, PriceQuoteDto> prices, decimal totalMinutes, out List<string> problems)
     {
-        problems = [];
+        var materialProblems = new List<string>();
         decimal total = 0;
         foreach (var m in materials)
         {
             var sku = m.MaterialNo.Trim();
             var quotes = prices[sku].ToList();
-            if (m.Bom is null) { problems.Add($"{sku} chưa có BOM"); continue; }
-            if (quotes.Count == 0) { problems.Add($"{sku} chưa có giá"); continue; }
+            if (m.Bom is null) { materialProblems.Add($"{sku} chưa có BOM"); continue; }
+            if (quotes.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
 
             var other = quotes.Select(q => q.Currency?.Trim() ?? "")
                 .FirstOrDefault(c => !c.Equals("VND", StringComparison.OrdinalIgnoreCase));
             if (other is not null)
-            { problems.Add($"{sku} có giá bằng {(other == "" ? "(trống)" : other)}, chưa quy đổi VND"); continue; }
+            { materialProblems.Add($"{sku} có giá bằng {(other == "" ? "(trống)" : other)}, chưa quy đổi VND"); continue; }
 
             var distinct = quotes.Where(q => q.Price is not null).Select(q => q.Price!.Value).Distinct().ToList();
-            if (distinct.Count == 0) { problems.Add($"{sku} chưa có giá"); continue; }
-            if (distinct.Count > 1) { problems.Add($"{sku} có {distinct.Count} giá khác nhau"); continue; }
+            if (distinct.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
+            if (distinct.Count > 1) { materialProblems.Add($"{sku} có {distinct.Count} giá khác nhau"); continue; }
 
             total += distinct[0] * m.Bom.Value;
         }
 
-        decimal? material = problems.Count == 0 ? Math.Round(total, 2, MidpointRounding.AwayFromZero) : null;
-        return (material, null, null);
+        problems = [];
+        decimal? material = null, labor = null;
+        if (materialProblems.Count == 0) material = Math.Round(total, 2, MidpointRounding.AwayFromZero);
+        else problems.Add("Chi phí NVL — " + string.Join(", ", materialProblems));
+
+        if (totalMinutes > 0) labor = Math.Round(totalMinutes * LaborRatePerMinute, 2, MidpointRounding.AwayFromZero);
+        else problems.Add("Chi phí nhân công — chưa có thời gian công đoạn");
+
+        return (material, labor, null);
     }
 
     public async Task<BomResultDto> GetResultAsync(IReadOnlyCollection<int> itemIds)
