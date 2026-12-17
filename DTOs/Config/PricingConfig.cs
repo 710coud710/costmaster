@@ -12,12 +12,15 @@ public record PricingConfig(decimal LaborRate, decimal UsdRate, decimal UsdMarku
     public const string UsdMarkupKey = "usd_markup";
     public static readonly IReadOnlyList<string> Keys = [LaborRateKey, UsdRateKey, UsdMarkupKey];
 
-    /// <summary>Tên hiển thị (trang Cấu hình, lịch sử thay đổi).</summary>
+    /// <summary>
+    /// Key bản dịch của tên hiển thị (trang Cấu hình, lịch sử thay đổi), dùng: <c>L[PricingConfig.NameOf(key)]</c>.
+    /// Key cấu hình khác → trả về chính key đó (L[...] không tìm thấy bản dịch thì hiện nguyên key).
+    /// </summary>
     public static string NameOf(string key) => key switch
     {
-        LaborRateKey => "Giá nhân công (VND/phút)",
-        UsdRateKey => "Tỉ giá (VND/USD)",
-        UsdMarkupKey => "Cộng thêm khi quy đổi USD (%)",
+        LaborRateKey => "Field.LaborRate",
+        UsdRateKey => "Field.UsdRate",
+        UsdMarkupKey => "Field.UsdMarkup",
         _ => key,
     };
 

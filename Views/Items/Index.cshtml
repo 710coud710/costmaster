@@ -1,7 +1,6 @@
 @model costmaster.ViewModels.Items.ItemIndexViewModel
-@using System.Text.Encodings.Web
 @{
-    ViewData["Title"] = "Products";
+    ViewData["Title"] = L["Product.ListTitle"].Value;
     var state = Model.State;
     var q = Model.Query;
     // Quay lại đúng trang / bộ lọc hiện tại sau khi xóa.
@@ -9,7 +8,7 @@
 }
 
 <div class="page-header">
-    <h1>Products</h1>
+    <h1>@L["Product.ListTitle"]</h1>
 </div>
 
 <div class="card">
@@ -17,7 +16,7 @@
         <form method="get" asp-action="Index" class="row g-2 mb-3">
             <div class="col-sm-8 col-md-6 col-lg-4">
                 <input type="search" name="search" value="@q.Search" class="form-control"
-                       placeholder="Tìm theo Item No, Dwg No, Description..." />
+                       placeholder="@L["Product.SearchPlaceholder"]" />
             </div>
             @* Giữ sắp xếp hiện tại, quay về trang 1 *@
             @if (!string.IsNullOrEmpty(q.SortBy))
@@ -30,10 +29,10 @@
                 <input type="hidden" name="pageSize" value="@q.PageSize" />
             }
             <div class="col-auto">
-                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> Tìm</button>
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-search"></i> @L["Common.Search"]</button>
                 @if (!string.IsNullOrWhiteSpace(q.Search))
                 {
-                    <a asp-action="Index" class="btn btn-link">Xóa lọc</a>
+                    <a asp-action="Index" class="btn btn-link">@L["Product.ClearFilter"]</a>
                 }
             </div>
         </form>
@@ -42,20 +41,20 @@
             <table class="table table-hover table-sm align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>@Html.SortHeader(state, "Item No", "itemNo")</th>
-                        <th>@Html.SortHeader(state, "Dwg No", "dwgNo")</th>
-                        <th>Description</th>
-                        <th class="num">@Html.SortHeader(state, "Số trạm", "stationCount")</th>
-                        <th class="num">@Html.SortHeader(state, "Tổng thời gian", "totalTime")</th>
-                        <th class="num">@Html.SortHeader(state, "Số vật tư", "materialCount")</th>
-                        <th class="text-end">Thao tác</th>
+                        <th>@Html.SortHeader(state, L["Field.ItemNo"].Value, "itemNo")</th>
+                        <th>@Html.SortHeader(state, L["Field.DwgNo"].Value, "dwgNo")</th>
+                        <th>@L["Field.Description"]</th>
+                        <th class="num">@Html.SortHeader(state, L["Product.StationCount"].Value, "stationCount")</th>
+                        <th class="num">@Html.SortHeader(state, L["Product.TotalTime"].Value, "totalTime")</th>
+                        <th class="num">@Html.SortHeader(state, L["Product.MaterialCount"].Value, "materialCount")</th>
+                        <th class="text-end">@L["Common.Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Không có product nào.</td>
+                            <td colspan="7" class="text-center text-muted py-4">@L["Product.Empty"]</td>
                         </tr>
                     }
                     @foreach (var x in Model.Items)
@@ -66,19 +65,19 @@
                             <td class="text-truncate" style="max-width: 320px" title="@x.Description">@x.Description</td>
                             <td class="num">@x.StationCount</td>
                             <td class="num text-nowrap">
-                                @Fmt.Num(x.TotalTime) phút
-                                <span class="text-muted small">· @Fmt.Hours(x.TotalTime) h</span>
+                                @L["Product.Minutes", Fmt.Num(x.TotalTime)]
+                                <span class="text-muted small">· @L["Product.Hours", Fmt.Hours(x.TotalTime)]</span>
                             </td>
                             <td class="num">@x.MaterialCount</td>
                             <td class="text-end text-nowrap">
                                 <a asp-action="Edit" asp-route-id="@x.Id" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-pencil"></i> Sửa
+                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
                                 </a>
                                 <form method="post" asp-action="Delete" asp-route-id="@x.Id" class="d-inline"
-                                      onsubmit="return confirm('Xóa product @(JavaScriptEncoder.Default.Encode(x.ItemNo))? Các vật tư của product cũng sẽ bị xóa.')">
+                                      data-confirm="@L["Product.ConfirmDelete", x.ItemNo]" onsubmit="return confirm(this.dataset.confirm)">
                                     <input type="hidden" name="returnUrl" value="@returnUrl" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger">
-                                        <i class="bi bi-trash"></i> Xóa
+                                        <i class="bi bi-trash"></i> @L["Common.Delete"]
                                     </button>
                                 </form>
                             </td>

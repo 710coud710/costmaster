@@ -1,7 +1,7 @@
 @using costmaster.ViewModels.Import
 @model ImportIndexViewModel
 @{
-    ViewData["Title"] = "Upload File";
+    ViewData["Title"] = L["Import.PageTitle"].Value;
     var isBom = Model.ActiveType == ImportTypes.Bom;
     var maxBytes = Model.MaxFileSizeMB * 1024L * 1024L;
 
@@ -10,12 +10,12 @@
     {
         <form asp-action="Preview" asp-route-type="@type" method="post" enctype="multipart/form-data" class="import-form mt-3">
             <input type="hidden" name="type" value="@type" />
-            <label for="file-@(type)" class="form-label fw-semibold">Chọn file Excel (.xlsx) hoặc .csv (tối đa @Model.MaxFileSizeMB MB)</label>
+            <label for="file-@(type)" class="form-label fw-semibold">@L["Import.ChooseFile", Model.MaxFileSizeMB]</label>
             <div class="d-flex flex-wrap gap-2">
                 <input type="file" id="file-@(type)" name="file" accept=".xlsx,.csv" required
                        data-max-bytes="@maxBytes" class="form-control" style="max-width: 480px" />
                 <button type="submit" class="btn btn-primary">
-                    <i class="bi bi-search"></i> Kiểm tra file
+                    <i class="bi bi-search"></i> @L["Import.CheckFile"]
                 </button>
             </div>
         </form>
@@ -26,7 +26,7 @@
     {
         <div class="d-flex align-items-center gap-2">
             <a asp-action="Sample" asp-route-type="@type" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-download"></i> Tải file mẫu (.xlsx)
+                <i class="bi bi-download"></i> @L["Import.DownloadSample"]
             </a>
             <a asp-action="Sample" asp-route-type="@type" asp-route-format="csv" class="small">.csv</a>
         </div>
@@ -34,7 +34,7 @@
 }
 
 <div class="page-header">
-    <h1>Tải lên file dữ liệu</h1>
+    <h1>@L["Import.Heading"]</h1>
 </div>
 
 <ul class="nav nav-tabs" role="tablist">
@@ -42,14 +42,14 @@
         <button class="nav-link @(isBom ? "" : "active")" id="tab-capacity" type="button" role="tab"
                 data-bs-toggle="tab" data-bs-target="#pane-capacity" data-type="capacity"
                 aria-controls="pane-capacity" aria-selected="@(isBom ? "false" : "true")">
-            <i class="bi bi-clock-history"></i> Capacity
+            <i class="bi bi-clock-history"></i> @ImportTypes.Label(ImportTypes.Capacity)
         </button>
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link @(isBom ? "active" : "")" id="tab-bom" type="button" role="tab"
                 data-bs-toggle="tab" data-bs-target="#pane-bom" data-type="bom"
                 aria-controls="pane-bom" aria-selected="@(isBom ? "true" : "false")">
-            <i class="bi bi-layers"></i> BOM
+            <i class="bi bi-layers"></i> @ImportTypes.Label(ImportTypes.Bom)
         </button>
     </li>
 </ul>
@@ -58,7 +58,7 @@
     @* ---------- Capacity ---------- *@
     <div class="tab-pane fade card-body @(isBom ? "" : "show active")" id="pane-capacity" role="tabpanel" aria-labelledby="tab-capacity">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-            <h2 class="h6 fw-semibold mb-2">File capacity sheet metal sau khi format dữ liệu theo file mẫu</h2>
+            <h2 class="h6 fw-semibold mb-2">@L["Import.CapacityHint"]</h2>
             @{ await SampleLinks(ImportTypes.Capacity); }
         </div>
         @{ await UploadForm(ImportTypes.Capacity); }
@@ -67,7 +67,7 @@
     @* ---------- BOM ---------- *@
     <div class="tab-pane fade card-body @(isBom ? "show active" : "")" id="pane-bom" role="tabpanel" aria-labelledby="tab-bom">
         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
-            <h2 class="h6 fw-semibold mb-2">File BOM nguyên vật liệu sau khi format theo file mẫu</h2>
+            <h2 class="h6 fw-semibold mb-2">@L["Import.BomHint"]</h2>
             @{ await SampleLinks(ImportTypes.Bom); }
         </div>
         @{ await UploadForm(ImportTypes.Bom); }
@@ -76,6 +76,12 @@
 
 @section Scripts {
     <script>
+        var T = @(Json.Serialize(new
+        {
+            fileTooLarge = L["Import.FileTooLarge", Model.MaxFileSizeMB].Value,
+            checking = L["Import.Checking"].Value,
+        }));
+
         // Giữ tab đang mở trên URL (F5 / bookmark vẫn đúng tab).
         document.querySelectorAll('button[data-bs-toggle="tab"]').forEach(function (btn) {
             btn.addEventListener('shown.bs.tab', function () {
@@ -93,12 +99,13 @@
                 var max = Number(input.dataset.maxBytes);
                 if (file && max && file.size > max) {
                     e.preventDefault();
-                    alert('File vượt quá @Model.MaxFileSizeMB MB.');
+                    alert(T.fileTooLarge);
                     return;
                 }
                 var btn = form.querySelector('button[type="submit"]');
                 btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang kiểm tra...';
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ';
+                btn.appendChild(document.createTextNode(T.checking));
             });
         });
     </script>

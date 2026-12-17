@@ -2,7 +2,7 @@
 @using costmaster.ViewModels.History
 @using costmaster.ViewModels.Bom
 @{
-    ViewData["Title"] = "Lịch sử tính";
+    ViewData["Title"] = L["History.Title"].Value;
     ViewData["PagerStyle"] = "dt"; // _Pager: "Dòng x đến y trong tổng z dòng", nút Trước / Sau
     var q = Model.Query;
     var state = Model.State;
@@ -13,15 +13,15 @@
 
 <div class="page-header">
     <div>
-        <h1>Lịch sử tính</h1>
+        <h1>@L["History.Title"]</h1>
     </div>
 
     @* Xem nhiều item: các checkbox (form="viewForm") gửi itemIds sang trang kết quả. *@
     <form method="get" asp-controller="Bom" asp-action="Result" id="viewForm" class="d-flex flex-wrap align-items-center gap-2">
         <input type="hidden" name="from" value="history" />
-        <span id="selInfo" class="text-muted small">Chưa chọn dòng nào</span>
-        <button type="submit" class="btn btn-primary"><i class="bi bi-table"></i> Xem kết quả</button>
-        <button type="submit" formaction="@Url.Action("Export", "Bom")" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
+        <span id="selInfo" class="text-muted small">@L["History.NoneSelected"]</span>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-table"></i> @L["History.ViewResults"]</button>
+        <button type="submit" formaction="@Url.Action("Export", "Bom")" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i> @L["Common.ExportExcel"]</button>
     </form>
 </div>
 
@@ -30,29 +30,29 @@
         @* Lọc / tìm kiếm dùng GET: giữ sắp xếp, về trang 1. Đổi số dòng / ngày → gửi ngay; ô tìm kiếm → Enter. *@
         <form method="get" asp-action="Index" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <label for="pageSize" class="mb-0">Hiển thị</label>
+                <label for="pageSize" class="mb-0">@L["Common.Show"]</label>
                 <select id="pageSize" name="pageSize" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                     @foreach (var n in pageSizes)
                     {
                         <option value="@n" selected="@(n == q.PageSize)">@n</option>
                     }
                 </select>
-                <span class="me-3">dòng</span>
-                <label for="from" class="mb-0">Ngày tính từ</label>
+                <span class="me-3">@L["Common.RowsUnit"]</span>
+                <label for="from" class="mb-0">@L["History.DateFrom"]</label>
                 <input type="date" id="from" name="from" value="@q.From?.ToString("yyyy-MM-dd", iso)"
                        class="form-control form-control-sm w-auto" onchange="this.form.submit()" />
-                <label for="to" class="mb-0">đến</label>
+                <label for="to" class="mb-0">@L["History.DateTo"]</label>
                 <input type="date" id="to" name="to" value="@q.To?.ToString("yyyy-MM-dd", iso)"
                        class="form-control form-control-sm w-auto" onchange="this.form.submit()" />
                 @if (filtered)
                 {
-                    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Bỏ lọc</a>
+                    <a asp-action="Index" class="btn btn-sm btn-outline-secondary">@L["Common.ClearFilter"]</a>
                 }
             </div>
             <div class="d-flex align-items-center gap-2">
-                <label for="search" class="mb-0 text-nowrap">Tìm kiếm:</label>
+                <label for="search" class="mb-0 text-nowrap">@L["Common.SearchLabel"]</label>
                 <input type="search" id="search" name="search" value="@q.Search" class="form-control form-control-sm"
-                       style="width: 260px; max-width: 60vw" placeholder="Item, Mã bản vẽ..." />
+                       style="width: 260px; max-width: 60vw" placeholder="@L["History.SearchPlaceholder"]" />
             </div>
             @if (!string.IsNullOrEmpty(q.SortBy))
             {
@@ -67,17 +67,17 @@
                     <tr>
                         <th class="text-center" style="width: 40px">
                             <input type="checkbox" id="checkAll" class="form-check-input" autocomplete="off"
-                                   title="Chọn tất cả trên trang này" aria-label="Chọn tất cả trên trang này" />
+                                   title="@L["History.SelectAllOnPage"]" aria-label="@L["History.SelectAllOnPage"]" />
                         </th>
-                        <th>@Html.SortHeader(state, "Item", "itemNo")</th>
-                        <th>@Html.SortHeader(state, "Mã bản vẽ", "dwgNo")</th>
-                        <th class="num">@Html.SortHeader(state, "Giá gốc (VND)", "basePrice")</th>
-                        <th class="num">@Html.SortHeader(state, "Chi phí NVL (VND)", "materialCost")</th>
-                        <th class="num">@Html.SortHeader(state, "Chi phí nhân công (VND)", "laborCost")</th>
-                        <th class="num">@Html.SortHeader(state, "Chi phí công đoạn (VND)", "processCost")</th>
-                        <th>@Html.SortHeader(state, "Ngày tính", "createAt")</th>
+                        <th>@Html.SortHeader(state, L["Field.Item"].Value, "itemNo")</th>
+                        <th>@Html.SortHeader(state, L["Field.DrawingNo"].Value, "dwgNo")</th>
+                        <th class="num">@Html.SortHeader(state, L["History.BasePrice"].Value, "basePrice")</th>
+                        <th class="num">@Html.SortHeader(state, L["History.MaterialCost"].Value, "materialCost")</th>
+                        <th class="num">@Html.SortHeader(state, L["History.LaborCost"].Value, "laborCost")</th>
+                        <th class="num">@Html.SortHeader(state, L["History.ProcessCost"].Value, "processCost")</th>
+                        <th>@Html.SortHeader(state, L["History.CalcDate"].Value, "createAt")</th>
                         @* <th>@Html.SortHeader(state, "Người tính", "createBy")</th> *@
-                        <th>Thao tác</th>
+                        <th>@L["Common.Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -85,7 +85,7 @@
                     {
                         <tr>
                             <td colspan="10" class="text-center text-muted py-4">
-                                @(filtered ? "Không tìm thấy dòng nào phù hợp." : "Chưa có item nào được tính.")
+                                @(filtered ? L["Common.NoMatch"] : L["History.Empty"])
                             </td>
                         </tr>
                     }
@@ -94,7 +94,7 @@
                         <tr>
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input row-check" autocomplete="off" form="viewForm"
-                                       name="itemIds" value="@r.ItemId" aria-label="Chọn @r.ItemNo" />
+                                       name="itemIds" value="@r.ItemId" aria-label="@L["History.SelectItem", r.ItemNo]" />
                             </td>
                             <td class="text-nowrap">@r.ItemNo</td>
                             <td class="text-nowrap">@r.DwgNo</td>
@@ -105,7 +105,7 @@
                             <td class="text-nowrap">@Fmt.Time(r.CreateAt)</td>
                             @* <td>@r.CreateBy</td> *@
                             <td class="text-nowrap">
-                                <a asp-controller="Bom" asp-action="Result" asp-route-itemIds="@r.ItemId" asp-route-from="history" title="Xem bảng kết quả của item này">Xem</a>
+                                <a asp-controller="Bom" asp-action="Result" asp-route-itemIds="@r.ItemId" asp-route-from="history" title="@L["History.ViewResultTitle"]">@L["Common.View"]</a>
                             </td>
                         </tr>
                     }
@@ -127,13 +127,20 @@
         // Tick nhiều dòng → "Xem kết quả" mở /Bom/Result?itemIds=...; không giữ lựa chọn khi chuyển trang.
         (function () {
             var max = @HistoryIndexViewModel.MaxView;
+            var T = @(Json.Serialize(new
+            {
+                none = L["History.NoneSelected"].Value,
+                selected = L["History.SelectedItems"].Value,
+                atLeastOne = L["History.SelectAtLeastOne"].Value,
+                maxView = L["History.MaxView"].Value,
+            }));
             var rows = Array.prototype.slice.call(document.querySelectorAll('.row-check'));
             var all = document.getElementById('checkAll');
             var info = document.getElementById('selInfo');
 
             function refresh() {
                 var n = rows.filter(function (c) { return c.checked; }).length;
-                info.textContent = n ? 'Đã chọn ' + n + ' item' : 'Chưa chọn dòng nào';
+                info.textContent = n ? formatText(T.selected, n) : T.none;
                 all.checked = rows.length > 0 && n === rows.length;
                 all.indeterminate = n > 0 && n < rows.length;
                 all.disabled = rows.length === 0;
@@ -147,8 +154,8 @@
             });
             document.getElementById('viewForm').addEventListener('submit', function (e) {
                 var n = refresh();
-                if (n === 0) { e.preventDefault(); alert('Vui lòng chọn ít nhất 1 dòng.'); }
-                else if (n > max) { e.preventDefault(); alert('Mỗi lần chỉ xem tối đa ' + max + ' item.'); }
+                if (n === 0) { e.preventDefault(); alert(T.atLeastOne); }
+                else if (n > max) { e.preventDefault(); alert(formatText(T.maxView, max)); }
             });
             // Quay lại bằng nút Back (bfcache) có thể còn tick cũ → bỏ hết.
             window.addEventListener('pageshow', function () {

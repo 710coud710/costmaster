@@ -2,12 +2,14 @@ using costmaster.Data;
 using costmaster.DTOs.WoConfigs;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class WoConfigService(AppDbContext db) : IWoConfigService
+public class WoConfigService(AppDbContext db, IStringLocalizer<SharedResource> L) : IWoConfigService
 {
     private IQueryable<WoConfigDto> Query() =>
         from w in db.WoConfigs.AsNoTracking()
@@ -27,7 +29,7 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
     public async Task<List<WoConfigDto>> GetByItemAsync(int itemId)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
-            throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
+            throw new NotFoundException(L["Product.NotFoundById", itemId]);
         return await Query().Where(x => x.ItemId == itemId)
             .OrderBy(x => x.StationCode).ThenBy(x => x.Id).ToListAsync();
     }
@@ -41,7 +43,7 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
 
     public async Task<WoConfigDto> GetByIdAsync(int id)
         => await Query().FirstOrDefaultAsync(x => x.Id == id)
-           ?? throw new NotFoundException($"WO config với id = {id} không tồn tại.");
+           ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
 
     public async Task<WoConfigDto> CreateAsync(WoConfigRequest req)
     {
@@ -55,7 +57,7 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
     public async Task<WoConfigDto> UpdateAsync(int id, WoConfigRequest req)
     {
         var entity = await db.WoConfigs.FindAsync(id)
-                     ?? throw new NotFoundException($"WO config với id = {id} không tồn tại.");
+                     ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
         await ValidateAsync(req, entity);
         entity.ItemId = req.ItemId!.Value;
         entity.StationId = req.StationId!.Value;
@@ -67,7 +69,7 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
     public async Task DeleteAsync(int id)
     {
         var entity = await db.WoConfigs.FindAsync(id)
-                     ?? throw new NotFoundException($"WO config với id = {id} không tồn tại.");
+                     ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
         db.WoConfigs.Remove(entity);
         await db.SaveChangesAsync();
     }
@@ -78,25 +80,25 @@ public class WoConfigService(AppDbContext db) : IWoConfigService
     private async Task ValidateAsync(WoConfigRequest req, WoConfig? current)
     {
         int itemId = req.ItemId!.Value, stationId = req.StationId!.Value;
-        var time = req.Time ?? throw new BadRequestException("Time là bắt buộc.");
+        var time = req.Time ?? throw new BadRequestException(L["WoConfig.TimeRequired"]);
         if (time <= 0)
-            throw new BadRequestException("Time phải lớn hơn 0.");
+            throw new BadRequestException(L["WoConfig.TimeGreaterThanZero"]);
         if (time > MaxTime)
-            throw new BadRequestException($"Time tối đa {MaxTime} phút.");
+            throw new BadRequestException(L["WoConfig.TimeMax", MaxTime]);
         if (decimal.Round(time, 4) != time)
-            throw new BadRequestException("Time tối đa 4 chữ số thập phân.");
+            throw new BadRequestException(L["WoConfig.TimeMaxDecimals", 4]);
 
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
-            throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
+            throw new NotFoundException(L["Product.NotFoundById", itemId]);
 
         var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(s => s.Id == stationId)
-                      ?? throw new NotFoundException($"Station với id = {stationId} không tồn tại.");
+                      ?? throw new NotFoundException(L["Station.NotFoundById", stationId]);
         // Không thêm / chuyển công đoạn sang trạm đang ngưng; vẫn cho sửa time của công đoạn sẵn có.
         if (!station.IsActive && (current is null || current.StationId != stationId))
-            throw new BadRequestException($"Trạm '{station.StationCode}' đang ngưng hoạt động, không thể thêm công đoạn.");
+            throw new BadRequestException(L["WoConfig.StationInactive", station.StationCode]);
 
         var excludeId = current?.Id ?? 0;
         if (await db.WoConfigs.AnyAsync(w => w.ItemId == itemId && w.StationId == stationId && w.Id != excludeId))
-            throw new ConflictException($"Item đã có công đoạn tại trạm '{station.StationCode}'.");
+            throw new ConflictException(L["WoConfig.AlreadyExists", station.StationCode]);
     }
 }

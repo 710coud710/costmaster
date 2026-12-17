@@ -104,6 +104,35 @@ body {
         color: #a71d2a;
     }
 
+/* Nút đổi ngôn ngữ (cạnh thông tin user) */
+.lang-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-size: 14px;
+    color: #555;
+    background: #fff;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+}
+
+    .lang-btn:hover,
+    .lang-btn[aria-expanded="true"] {
+        border-color: #174ea6;
+        color: #174ea6;
+    }
+
+    .lang-btn i {
+        font-size: 16px;
+        color: #174ea6;
+    }
+
+.lang-switch .dropdown-menu {
+    min-width: 140px;
+    font-size: 14px;
+}
+
 /* ==============================
    SIDEBAR
 ============================== */
@@ -249,7 +278,8 @@ body.sidebar-collapsed .content-wrapper {
     }
 
     .user-info span,
-    .logout-btn span {
+    .logout-btn span,
+    .lang-btn span {
         display: none;
     }
 

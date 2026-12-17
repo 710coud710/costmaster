@@ -2,14 +2,16 @@ using costmaster.Data;
 using costmaster.DTOs.Common;
 using costmaster.DTOs.PriceProducts;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
 /// <summary>Bảng giá vật tư (master data chỉ đọc) lấy trực tiếp từ store QES.dbo.getPriceProduct.</summary>
-public class PriceProductService(AppDbContext db) : IPriceProductService
+public class PriceProductService(AppDbContext db, IStringLocalizer<SharedResource> L) : IPriceProductService
 {
     public async Task<List<PriceProductDto>> GetAllAsync()
     {
@@ -19,7 +21,7 @@ public class PriceProductService(AppDbContext db) : IPriceProductService
         }
         catch (SqlException ex)
         {
-            throw new BadRequestException($"Không lấy được bảng giá (getPriceProduct): {ex.Message.TrimEnd('.')}.");
+            throw new BadRequestException(L["PriceProduct.FetchFailed", ex.Message.TrimEnd('.')].Value);
         }
     }
 

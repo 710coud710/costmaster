@@ -3,8 +3,16 @@
 
 // Write your JavaScript code.
 
+// Chèn tham số vào câu đã dịch (giống string.Format): formatText('Đã chọn {0} item ({1} dòng)', 2, 5).
+// Câu dịch đưa từ view sang JS bằng @Json.Serialize(L["Key"].Value) (xem Views/Bom/Index.cshtml).
+window.formatText = function (template) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return String(template).replace(/\{(\d+)\}/g, function (m, i) { return i < args.length ? args[i] : m; });
+};
+
 // Loading toàn màn hình (chặn thao tác khi đang gửi tác vụ lâu, vd. nút Tính):
 //   PageLoading.show('Đang tính báo giá...');  PageLoading.hide();
+// Không truyền chữ → dùng data-loading-text của <body> (đã dịch, _Layout.cshtml).
 // Tự ẩn khi quay lại trang bằng nút Back (trang lấy từ bfcache vẫn còn lớp loading cũ).
 window.PageLoading = (function () {
     var el = null;
@@ -18,7 +26,7 @@ window.PageLoading = (function () {
                 + '<div class="page-loading-text"></div></div>';
             document.body.appendChild(el);
         }
-        el.querySelector('.page-loading-text').textContent = text || 'Đang xử lý...';
+        el.querySelector('.page-loading-text').textContent = text || document.body.dataset.loadingText || '...';
         el.classList.add('show');
         document.body.classList.add('page-loading-open');
     }

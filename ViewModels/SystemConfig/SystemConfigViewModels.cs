@@ -19,19 +19,19 @@ public class SystemConfigIndexViewModel
 /// <summary>Form 3 giá trị cấu hình tính giá.</summary>
 public class SystemConfigFormViewModel
 {
-    [Display(Name = "Giá nhân công (VND/phút)")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [Range(typeof(decimal), "0.000001", "999999999999", ErrorMessage = "{0} phải lớn hơn 0.")]
+    [Display(Name = "Field.LaborRate")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [Range(typeof(decimal), "0.000001", "999999999999", ErrorMessage = "Validation.GreaterThanZero")]
     public decimal? LaborRate { get; set; }
 
-    [Display(Name = "Tỉ giá (VND/USD)")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [Range(typeof(decimal), "0.000001", "999999999999", ErrorMessage = "{0} phải lớn hơn 0.")]
+    [Display(Name = "Field.UsdRate")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [Range(typeof(decimal), "0.000001", "999999999999", ErrorMessage = "Validation.GreaterThanZero")]
     public decimal? UsdRate { get; set; }
 
-    [Display(Name = "Cộng thêm khi quy đổi USD (%)")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [Range(typeof(decimal), "0", "100", ErrorMessage = "{0} phải từ {1} đến {2}.")]
+    [Display(Name = "Field.UsdMarkup")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [Range(typeof(decimal), "0", "100", ErrorMessage = "Validation.Range")]
     public decimal? UsdMarkupPercent { get; set; }
 
     public PricingConfig ToConfig() => new(LaborRate!.Value, UsdRate!.Value, UsdMarkupPercent!.Value);

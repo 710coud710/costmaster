@@ -2,12 +2,14 @@ using costmaster.Data;
 using costmaster.DTOs.MaterialItems;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class MaterialItemService(AppDbContext db) : IMaterialItemService
+public class MaterialItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : IMaterialItemService
 {
     private IQueryable<MaterialItemDto> Query() =>
         from m in db.MaterialItems.AsNoTracking()
@@ -23,13 +25,13 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     public async Task<List<MaterialItemDto>> GetByItemAsync(int itemId)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
-            throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
+            throw new NotFoundException(L["Product.NotFoundById", itemId]);
         return await Query().Where(x => x.ItemId == itemId).OrderBy(x => x.Id).ToListAsync();
     }
 
     public async Task<MaterialItemDto> GetByIdAsync(int id)
         => await Query().FirstOrDefaultAsync(x => x.Id == id)
-           ?? throw new NotFoundException($"Material item với id = {id} không tồn tại.");
+           ?? throw new NotFoundException(L["Material.NotFoundById", id]);
 
     public async Task<MaterialItemDto> CreateAsync(MaterialItemRequest req)
     {
@@ -46,7 +48,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     public async Task<MaterialItemDto> UpdateAsync(int id, MaterialItemRequest req)
     {
         var entity = await db.MaterialItems.FindAsync(id)
-                     ?? throw new NotFoundException($"Material item với id = {id} không tồn tại.");
+                     ?? throw new NotFoundException(L["Material.NotFoundById", id]);
         ValidateNumbers(req);
         await EnsureItemExistsAsync(req.ItemId!.Value);
         await EnsureUniqueAsync(req.ItemId!.Value, req.MaterialNo.Trim(), id);
@@ -58,7 +60,7 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     public async Task DeleteAsync(int id)
     {
         var entity = await db.MaterialItems.FindAsync(id)
-                     ?? throw new NotFoundException($"Material item với id = {id} không tồn tại.");
+                     ?? throw new NotFoundException(L["Material.NotFoundById", id]);
         db.MaterialItems.Remove(entity);
         await db.SaveChangesAsync();
     }
@@ -74,30 +76,30 @@ public class MaterialItemService(AppDbContext db) : IMaterialItemService
     private const decimal MaxValue = 999999999999.999999m; // DECIMAL(18,6)
 
     /// <summary>weight, bom: số ≥ 0, tối đa 6 chữ số thập phân (không tự làm tròn).</summary>
-    private static void ValidateNumbers(MaterialItemRequest r)
+    private void ValidateNumbers(MaterialItemRequest r)
     {
-        Check(r.Weight, "Weight");
-        Check(r.Bom, "BOM");
+        Check(r.Weight, L["Field.Weight"].Value);
+        Check(r.Bom, L["Field.Bom"].Value);
 
-        static void Check(decimal? v, string name)
+        void Check(decimal? v, string name)
         {
             if (v is null) return;
-            if (v < 0) throw new BadRequestException($"{name} phải là số ≥ 0.");
-            if (v > MaxValue) throw new BadRequestException($"{name} vượt quá giá trị cho phép.");
+            if (v < 0) throw new BadRequestException(L["Validation.NonNegative", name]);
+            if (v > MaxValue) throw new BadRequestException(L["Material.ValueTooLarge", name]);
             if (decimal.Round(v.Value, 6) != v.Value)
-                throw new BadRequestException($"{name} tối đa 6 chữ số thập phân.");
+                throw new BadRequestException(L["Material.MaxDecimals", name, 6]);
         }
     }
 
     private async Task EnsureUniqueAsync(int itemId, string materialNo, int? excludeId)
     {
         if (await db.MaterialItems.AnyAsync(m => m.ItemId == itemId && m.MaterialNo == materialNo && m.Id != excludeId))
-            throw new ConflictException($"Item đã có vật tư '{materialNo}'.");
+            throw new ConflictException(L["Material.AlreadyExists", materialNo]);
     }
 
     private async Task EnsureItemExistsAsync(int itemId)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
-            throw new NotFoundException($"Item với id = {itemId} không tồn tại.");
+            throw new NotFoundException(L["Product.NotFoundById", itemId]);
     }
 }

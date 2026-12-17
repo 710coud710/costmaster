@@ -1,5 +1,6 @@
 using costmaster.DTOs.Import;
 using costmaster.Helpers;
+using costmaster.Localization;
 using costmaster.Services;
 using costmaster.Services.Interfaces;
 using costmaster.ViewModels.Import;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Controllers;
 
@@ -84,18 +86,18 @@ public class ImportController : AppController
         var t = ImportTypes.Normalize(type);
         if (t is null)
         {
-            Error("Loại file import không hợp lệ.");
+            Error(L["Import.InvalidType"]);
             return RedirectToAction(nameof(Index));
         }
 
         // Binding lỗi (vd. body quá lớn) → ModelState không hợp lệ / file null.
         if (!ModelState.IsValid || file is null || file.Length == 0)
-            return BackToIndex(t, "Vui lòng chọn file .csv hoặc .xlsx có dữ liệu.");
+            return BackToIndex(t, L["Import.SelectFile"]);
         var ext = Path.GetExtension(file.FileName);
         if (!ImportFileReader.IsSupported(ext))
-            return BackToIndex(t, "Chỉ chấp nhận file .csv hoặc .xlsx (Excel).");
+            return BackToIndex(t, L["Import.UnsupportedFormat"]);
         if (file.Length > _maxFileSizeMB * 1024L * 1024L)
-            return BackToIndex(t, $"File vượt quá {_maxFileSizeMB} MB.");
+            return BackToIndex(t, L["Import.FileTooLarge", _maxFileSizeMB]);
 
         _store.CleanupExpired();
         var token = await _store.SaveAsync(file, ext);
@@ -110,7 +112,7 @@ public class ImportController : AppController
         {
             List<List<string>> rows;
             await using (var stream = System.IO.File.OpenRead(_store.Find(token)!))
-                rows = await ImportFileReader.ReadAsync(stream, ext);
+                rows = await ImportFileReader.ReadAsync(stream, ext, L);
             await RunAsync(vm, rows, dryRun: true);
             // Bảng xem trước: đúng các dòng vừa kiểm tra.
             vm.LoadPreview(rows);
@@ -142,18 +144,18 @@ public class ImportController : AppController
         var t = ImportTypes.Normalize(type);
         if (t is null)
         {
-            Error("Loại file import không hợp lệ.");
+            Error(L["Import.InvalidType"]);
             return RedirectToAction(nameof(Index));
         }
 
         // Mở file tạm độc quyền, tự xóa khi đóng: Confirm gửi 2 lần / song song cùng token thì chỉ một request được import.
         await using var file = _store.Claim(token);
-        if (file is null) return BackToIndex(t, "File đã được xử lý hoặc đã hết hạn, vui lòng upload lại.");
+        if (file is null) return BackToIndex(t, L["Import.FileExpired"]);
 
         var vm = new ImportPreviewViewModel { Type = t };
         try
         {
-            var rows = await ImportFileReader.ReadAsync(file, Path.GetExtension(file.Name));
+            var rows = await ImportFileReader.ReadAsync(file, Path.GetExtension(file.Name), L);
             await RunAsync(vm, rows, dryRun: false);
         }
         catch (ImportFileFormatException ex)
@@ -164,16 +166,18 @@ public class ImportController : AppController
         {
             // Thao tác khác vừa ghi dữ liệu trùng (vd. cùng tạo một item mới) → vi phạm UNIQUE, transaction đã rollback.
             _logger.LogWarning(ex, "Import {Type} bị hủy do dữ liệu thay đổi đồng thời.", t);
-            return BackToIndex(t, "Dữ liệu vừa bị thay đổi bởi thao tác khác, không có dữ liệu nào được ghi. Vui lòng kiểm tra và upload lại.");
+            return BackToIndex(t, L["Import.ConcurrentChange"]);
         }
 
         if (vm.HasErrors)
         {
             // Dữ liệu đã thay đổi kể từ lúc kiểm tra → service không ghi gì.
-            var first = vm.Errors.Take(3).Select(e =>
-                $"Dòng {e.Row}{(string.IsNullOrEmpty(e.Column) ? "" : $", cột {e.Column}")}: {e.Message}");
-            var more = vm.Errors.Count > 3 ? $" ... (tổng {vm.Errors.Count} lỗi)" : "";
-            return BackToIndex(t, $"Import thất bại, không có dữ liệu nào được ghi. {string.Join(" | ", first)}{more}");
+            var first = string.Join(" | ", vm.Errors.Take(3).Select(e => string.IsNullOrEmpty(e.Column)
+                ? L["Import.ErrorAtRow", e.Row, e.Message].Value
+                : L["Import.ErrorAtRowColumn", e.Row, e.Column, e.Message].Value));
+            return BackToIndex(t, vm.Errors.Count > 3
+                ? L["Import.ConfirmFailedMore", first, vm.Errors.Count]
+                : L["Import.ConfirmFailed", first]);
         }
 
         Success(Summary(vm));
@@ -202,8 +206,8 @@ public class ImportController : AppController
         else vm.Capacity = await _capacity.ImportAsync(rows, dryRun);
     }
 
-    private static string Summary(ImportPreviewViewModel vm) =>
-        $"Import {vm.TypeLabel} thành công: {vm.TotalRows} dòng hợp lệ.";
+    private string Summary(ImportPreviewViewModel vm) =>
+        L["Import.Success", vm.TypeLabel, vm.TotalRows];
 }
 
 /// <summary>
@@ -230,7 +234,8 @@ public class ImportUploadLimitAttribute : Attribute, IAuthorizationFilter, IOrde
         if (http.Request.ContentLength > limit)
         {
             var tempData = http.RequestServices.GetRequiredService<ITempDataDictionaryFactory>().GetTempData(http);
-            tempData[AppController.ErrorKey] = $"File vượt quá {maxMB} MB.";
+            var L = http.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
+            tempData[AppController.ErrorKey] = L["Import.FileTooLarge", maxMB].Value;
             tempData.Save(); // filter SaveTempData không chạy khi short-circuit ở đây
 
             var type = ImportTypes.Normalize(http.Request.Query["type"]) ?? ImportTypes.Capacity;

@@ -10,18 +10,18 @@ public class MaterialFormModel
 
     public int Id { get; set; }
 
-    [Display(Name = "Material No")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [StringLength(50, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.MaterialNo")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [StringLength(50, ErrorMessage = "Validation.MaxLength")]
     public string MaterialNo { get; set; } = "";
 
-    [Display(Name = "Weight")]
-    [Range(typeof(decimal), "0", "999999999999.999999", ErrorMessage = "{0} phải là số ≥ 0.",
+    [Display(Name = "Field.Weight")]
+    [Range(typeof(decimal), "0", "999999999999.999999", ErrorMessage = "Validation.NonNegative",
         ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)]
     public decimal? Weight { get; set; }
 
-    [Display(Name = "BOM")]
-    [Range(typeof(decimal), "0", "999999999999.999999", ErrorMessage = "{0} phải là số ≥ 0.",
+    [Display(Name = "Field.Bom")]
+    [Range(typeof(decimal), "0", "999999999999.999999", ErrorMessage = "Validation.NonNegative",
         ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)]
     public decimal? Bom { get; set; }
 

@@ -65,7 +65,7 @@ public class ItemsController(
         try
         {
             var created = await items.CreateAsync(form.ToRequest());
-            Success($"Đã thêm product '{created.ItemNo}'.");
+            Success(L["Product.Created", created.ItemNo]);
             return RedirectToAction(nameof(Details), new { id = created.Id });
         }
         catch (ConflictException ex)
@@ -95,7 +95,7 @@ public class ItemsController(
         try
         {
             var updated = await items.UpdateAsync(id, form.ToRequest());
-            Success($"Đã cập nhật product '{updated.ItemNo}'.");
+            Success(L["Product.Updated", updated.ItemNo]);
             return RedirectToAction(nameof(Details), new { id });
         }
         catch (NotFoundException)
@@ -118,7 +118,7 @@ public class ItemsController(
         {
             var item = await items.GetByIdAsync(id);
             await items.DeleteAsync(id);
-            Success($"Đã xóa product '{item.ItemNo}'.");
+            Success(L["Product.Deleted", item.ItemNo]);
         }
         catch (NotFoundException ex)
         {
@@ -147,7 +147,7 @@ public class ItemsController(
             {
                 ItemId = form.ItemId, StationId = form.StationId, Time = form.Time,
             });
-            return $"Đã thêm công đoạn tại trạm '{created.StationCode}'.";
+            return L["WoConfig.Created", created.StationCode ?? ""].Value;
         });
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -161,7 +161,7 @@ public class ItemsController(
             {
                 ItemId = current.ItemId, StationId = current.StationId, Time = form.Time,
             });
-            return $"Đã cập nhật thời gian tại trạm '{current.StationCode}'.";
+            return L["WoConfig.TimeUpdated", current.StationCode ?? ""].Value;
         });
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -171,7 +171,7 @@ public class ItemsController(
             var current = await woConfigs.GetByIdAsync(id);
             EnsureBelongs(current.ItemId, itemId);
             await woConfigs.DeleteAsync(id);
-            return $"Đã xóa công đoạn tại trạm '{current.StationCode}'.";
+            return L["WoConfig.Deleted", current.StationCode ?? ""].Value;
         });
 
     // ---------- Vật tư (material_item) ----------
@@ -181,7 +181,7 @@ public class ItemsController(
         => RunAndBack(form.ItemId, async () =>
         {
             var created = await materials.CreateAsync(form.ToRequest(form.ItemId));
-            return $"Đã thêm vật tư '{created.MaterialNo}'.";
+            return L["Material.Created", created.MaterialNo].Value;
         });
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -191,7 +191,7 @@ public class ItemsController(
             var current = await materials.GetByIdAsync(form.Id);
             EnsureBelongs(current.ItemId, form.ItemId);
             var updated = await materials.UpdateAsync(form.Id, form.ToRequest(current.ItemId));
-            return $"Đã cập nhật vật tư '{updated.MaterialNo}'.";
+            return L["Material.Updated", updated.MaterialNo].Value;
         });
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -201,7 +201,7 @@ public class ItemsController(
             var current = await materials.GetByIdAsync(id);
             EnsureBelongs(current.ItemId, itemId);
             await materials.DeleteAsync(id);
-            return $"Đã xóa vật tư '{current.MaterialNo}'.";
+            return L["Material.Deleted", current.MaterialNo].Value;
         });
 
     // ---------- Helpers ----------
@@ -227,7 +227,7 @@ public class ItemsController(
         if (!ModelState.IsValid)
         {
             var messages = ModelState.Values.SelectMany(v => v.Errors)
-                .Select(e => string.IsNullOrEmpty(e.ErrorMessage) ? "Dữ liệu nhập không hợp lệ." : e.ErrorMessage)
+                .Select(e => string.IsNullOrEmpty(e.ErrorMessage) ? L["Product.InvalidInput"].Value : e.ErrorMessage)
                 .Distinct();
             Error(string.Join(" ", messages));
         }
@@ -246,9 +246,9 @@ public class ItemsController(
     }
 
     /// <summary>Bản ghi con phải thuộc đúng item đang xem.</summary>
-    private static void EnsureBelongs(int actualItemId, int itemId)
+    private void EnsureBelongs(int actualItemId, int itemId)
     {
         if (actualItemId != itemId)
-            throw new NotFoundException("Bản ghi không thuộc product này.");
+            throw new NotFoundException(L["Product.RecordNotOwned"]);
     }
 }

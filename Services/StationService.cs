@@ -3,12 +3,14 @@ using costmaster.DTOs.Common;
 using costmaster.DTOs.Stations;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class StationService(AppDbContext db) : IStationService
+public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L) : IStationService
 {
     private IQueryable<StationDto> Query() => db.Stations.AsNoTracking().Select(x => new StationDto
     {
@@ -43,7 +45,7 @@ public class StationService(AppDbContext db) : IStationService
 
     public async Task<StationDto> GetByIdAsync(int id)
         => await Query().FirstOrDefaultAsync(x => x.Id == id)
-           ?? throw new NotFoundException($"Station với id = {id} không tồn tại.");
+           ?? throw new NotFoundException(L["Station.NotFoundById", id]);
 
     public async Task<StationDto> CreateAsync(StationRequest req)
     {
@@ -77,13 +79,13 @@ public class StationService(AppDbContext db) : IStationService
         var entity = await FindAsync(id);
         var used = await db.WoConfigs.CountAsync(w => w.StationId == id);
         if (used > 0)
-            throw new ConflictException($"Không thể xóa trạm '{entity.StationCode}' vì còn {used} công đoạn (wo_config) đang dùng. Hãy dùng nút Tắt để ngưng hoạt động thay vì xóa.");
+            throw new ConflictException(L["Station.DeleteInUse", entity.StationCode, used]);
         db.Stations.Remove(entity);
         await db.SaveChangesAsync();
     }
 
     private async Task<Station> FindAsync(int id)
-        => await db.Stations.FindAsync(id) ?? throw new NotFoundException($"Station với id = {id} không tồn tại.");
+        => await db.Stations.FindAsync(id) ?? throw new NotFoundException(L["Station.NotFoundById", id]);
 
     private static void Apply(Station e, StationRequest r)
     {
@@ -97,6 +99,6 @@ public class StationService(AppDbContext db) : IStationService
     private async Task EnsureUniqueAsync(string code, int? excludeId)
     {
         if (await db.Stations.AnyAsync(x => x.StationCode == code && x.Id != excludeId))
-            throw new ConflictException($"Station_code '{code}' đã tồn tại.");
+            throw new ConflictException(L["Station.CodeExists", code]);
     }
 }

@@ -1,6 +1,6 @@
 @model costmaster.ViewModels.Stations.StationFormViewModel
 @{
-    ViewData["Title"] = "Sửa Station";
+    ViewData["Title"] = L["Station.EditTitle"].Value;
     var id = ViewData["Id"];
     // Danh sách đang xem trước khi vào form (controller chỉ nhận URL nội bộ).
     var returnUrl = ViewData["ReturnUrl"] as string;
@@ -8,8 +8,8 @@
 }
 
 <div class="page-header">
-    <h1>Sửa Station</h1>
-    <a href="@backUrl" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Danh sách</a>
+    <h1>@L["Station.EditTitle"]</h1>
+    <a href="@backUrl" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> @L["Common.List"]</a>
 </div>
 
 <div class="card">
@@ -18,8 +18,8 @@
             <input type="hidden" name="returnUrl" value="@returnUrl" />
             <partial name="_Form" model="Model" />
             <div class="mt-4 d-flex gap-2">
-                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Lưu</button>
-                <a href="@backUrl" class="btn btn-outline-secondary">Hủy</a>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> @L["Common.Save"]</button>
+                <a href="@backUrl" class="btn btn-outline-secondary">@L["Common.Cancel"]</a>
             </div>
         </form>
     </div>

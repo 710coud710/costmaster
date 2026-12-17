@@ -3,12 +3,14 @@ using costmaster.DTOs.Common;
 using costmaster.DTOs.Items;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class ItemService(AppDbContext db) : IItemService
+public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : IItemService
 {
     private IQueryable<ItemDto> Query() => db.Items.AsNoTracking().Select(x => new ItemDto
     {
@@ -47,7 +49,7 @@ public class ItemService(AppDbContext db) : IItemService
 
     public async Task<ItemDto> GetByIdAsync(int id)
         => await Query().FirstOrDefaultAsync(x => x.Id == id)
-           ?? throw new NotFoundException($"Item với id = {id} không tồn tại.");
+           ?? throw new NotFoundException(L["Product.NotFoundById", id]);
 
     public async Task<ItemDto> CreateAsync(ItemRequest req)
     {
@@ -62,7 +64,7 @@ public class ItemService(AppDbContext db) : IItemService
 
     public async Task<ItemDto> UpdateAsync(int id, ItemRequest req)
     {
-        var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException($"Item với id = {id} không tồn tại.");
+        var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException(L["Product.NotFoundById", id]);
         var itemNo = req.ItemNo.Trim();
         await EnsureUniqueAsync(itemNo, id);
 
@@ -75,9 +77,9 @@ public class ItemService(AppDbContext db) : IItemService
 
     public async Task DeleteAsync(int id)
     {
-        var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException($"Item với id = {id} không tồn tại.");
+        var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException(L["Product.NotFoundById", id]);
         if (await db.WoConfigs.AnyAsync(w => w.ItemId == id))
-            throw new ConflictException($"Không thể xóa product '{entity.ItemNo}' vì còn cấu hình công đoạn. Hãy xóa các công đoạn trước.");
+            throw new ConflictException(L["Product.DeleteHasWoConfig", entity.ItemNo]);
 
         // Không có FK cascade nên tự xóa vật tư của item.
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -90,6 +92,6 @@ public class ItemService(AppDbContext db) : IItemService
     private async Task EnsureUniqueAsync(string itemNo, int? excludeId)
     {
         if (await db.Items.AnyAsync(x => x.ItemNo == itemNo && x.Id != excludeId))
-            throw new ConflictException($"Item No '{itemNo}' đã tồn tại.");
+            throw new ConflictException(L["Product.ItemNoExists", itemNo]);
     }
 }

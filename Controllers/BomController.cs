@@ -49,21 +49,21 @@ public class BomController(IBomService bomService) : AppController
         var ids = (itemIds ?? []).Where(id => id > 0).Distinct().ToArray();
         if (ids.Length == 0)
         {
-            Error("Vui lòng chọn ít nhất 1 dòng.");
+            Error(L["Bom.SelectAtLeastOne"]);
             return Back();
         }
         if (ids.Length > MaxItems)
         {
-            Error($"Mỗi lần chỉ tính tối đa {MaxItems} item.");
+            Error(L["Bom.MaxItemsPerCalc", MaxItems]);
             return Back();
         }
 
         try
         {
             var done = await bomService.CalculateAsync(ids);
-            Success($"Đã tính và lưu {done.ItemIds.Count} item.");
+            Success(L["Bom.CalculatedSaved", done.ItemIds.Count]);
             if (done.Warnings.Count > 0)
-                Info("Chưa lưu (thiếu chi phí, vẫn ở trang BOM): " + string.Join(" | ", done.Warnings));
+                Info(L["Bom.NotSavedWarnings", string.Join(" | ", done.Warnings)]);
             // Post / Redirect / Get: F5 trang kết quả chỉ đọc lại, không tính lại.
             return LocalRedirect(ResultUrl(done.ItemIds));
         }
@@ -74,7 +74,7 @@ public class BomController(IBomService bomService) : AppController
         catch (DbUpdateException)
         {
             // Hai lần Tính cùng lúc cho cùng item → vi phạm UNIQUE (item_id); transaction đã rollback.
-            Error("Item vừa được tính ở thao tác khác, chưa lưu được kết quả. Xem ở Lịch sử tính hoặc tải lại trang BOM.");
+            Error(L["Bom.ConcurrentCalc"]);
         }
         return Back();
     }
@@ -88,7 +88,7 @@ public class BomController(IBomService bomService) : AppController
         var data = ids.Length == 0 ? null : await bomService.GetResultAsync(ids);
         if (data is null || data.Rows.Count == 0)
         {
-            Error("Không có kết quả tính cho các item đã chọn.");
+            Error(L["Result.NoResults"]);
             return fromHistory ? RedirectToAction("Index", "History") : RedirectToAction(nameof(Index));
         }
         if (fromHistory) ViewData["ActiveMenu"] = "History";
@@ -102,11 +102,11 @@ public class BomController(IBomService bomService) : AppController
         var data = ids.Length == 0 ? null : await bomService.GetResultAsync(ids);
         if (data is null || data.Rows.Count == 0)
         {
-            Error("Không có kết quả tính cho các item đã chọn.");
+            Error(L["Result.NoResults"]);
             return RedirectToAction("Index", "History");
         }
         var now = DateTime.UtcNow;
-        return File(BomExcelExporter.Build(data, now),
+        return File(BomExcelExporter.Build(data, now, L),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             BomExcelExporter.FileName(now));
     }

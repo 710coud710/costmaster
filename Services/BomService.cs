@@ -4,14 +4,16 @@ using costmaster.DTOs.Common;
 using costmaster.DTOs.PriceProducts;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
 /// <summary>Trang Chi tiết BOM (material_item JOIN item) và tính / lưu kết quả vào results_cost.</summary>
 public class BomService(AppDbContext db, IPriceProductService priceProducts, ICurrentUser currentUser,
-    ISystemConfigService configs) : IBomService
+    ISystemConfigService configs, IStringLocalizer<SharedResource> L) : IBomService
 {
     public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
     {
@@ -71,7 +73,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
     {
         var ids = itemIds.Distinct().ToList();
         if (ids.Count == 0)
-            throw new BadRequestException("Vui lòng chọn ít nhất 1 dòng.");
+            throw new BadRequestException(L["Bom.SelectAtLeastOne"]);
 
         var items = await db.Items.AsNoTracking()
             .Where(i => ids.Contains(i.Id))
@@ -79,7 +81,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
             .ToListAsync();
         var missing = ids.Except(items.Select(i => i.Id)).ToList();
         if (missing.Count > 0)
-            throw new BadRequestException($"Item không còn tồn tại (id: {string.Join(", ", missing)}). Không có dữ liệu nào được tính.");
+            throw new BadRequestException(L["Bom.ItemsNotFound", string.Join(", ", missing)]);
 
         // Mỗi item tính từ TOÀN BỘ vật tư của nó (kể cả dòng không hiện trên trang đang xem).
         var materials = (await db.MaterialItems.AsNoTracking()
@@ -88,14 +90,14 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
             .ToLookup(m => m.ItemId);
         var noMaterial = items.Where(i => !materials[i.Id].Any()).Select(i => i.ItemNo).ToList();
         if (noMaterial.Count > 0)
-            throw new BadRequestException($"Item chưa có vật tư: {string.Join(", ", noMaterial)}. Không có dữ liệu nào được tính.");
+            throw new BadRequestException(L["Bom.ItemsWithoutMaterial", string.Join(", ", noMaterial)]);
 
         // Mỗi item chỉ tính 1 lần (vd. tab cũ còn mở trang BOM trước khi item được tính).
         var done = await db.ResultCosts.AsNoTracking().Where(r => ids.Contains(r.ItemId)).Select(r => r.ItemId).ToListAsync();
         if (done.Count > 0)
         {
             var names = items.Where(i => done.Contains(i.Id)).Select(i => i.ItemNo);
-            throw new BadRequestException($"Item đã được tính trước đó: {string.Join(", ", names)} (xem ở Lịch sử tính). Không có dữ liệu nào được tính.");
+            throw new BadRequestException(L["Bom.ItemsAlreadyCalculated", string.Join(", ", names)]);
         }
 
         // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn từng trạm.
@@ -137,7 +139,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         }
 
         if (saved.Count == 0)
-            throw new BadRequestException("Không item nào đủ chi phí để lưu, các item vẫn ở trang BOM: " + string.Join(" | ", warnings));
+            throw new BadRequestException(L["Bom.NothingSaved", string.Join(" | ", warnings)]);
 
         // Một lần SaveChanges = một transaction; trùng item_id (2 lần Tính cùng lúc) → UNIQUE chặn, không ghi gì.
         await db.SaveChangesAsync();
@@ -158,7 +160,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         }
         catch (BadRequestException ex)
         {
-            throw new BadRequestException($"{ex.Message} Không có dữ liệu nào được tính.");
+            throw new BadRequestException(L["Bom.NothingCalculatedAfter", ex.Message]);
         }
     }
 
@@ -172,7 +174,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
     /// </summary>
-    private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
+    private (decimal? Material, decimal? Labor, decimal? Process) Compute(
         List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
         List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, decimal laborRate,
         out List<string> problems)
@@ -183,17 +185,17 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         {
             var sku = m.MaterialNo.Trim();
             var quotes = prices[sku].ToList();
-            if (m.Bom is null) { materialProblems.Add($"{sku} chưa có BOM"); continue; }
-            if (quotes.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
+            if (m.Bom is null) { materialProblems.Add(L["Bom.ProblemNoBom", sku]); continue; }
+            if (quotes.Count == 0) { materialProblems.Add(L["Bom.ProblemNoPrice", sku]); continue; }
 
             var other = quotes.Select(q => q.Currency?.Trim() ?? "")
                 .FirstOrDefault(c => !c.Equals("VND", StringComparison.OrdinalIgnoreCase));
             if (other is not null)
-            { materialProblems.Add($"{sku} có giá bằng {(other == "" ? "(trống)" : other)}, chưa quy đổi VND"); continue; }
+            { materialProblems.Add(L["Bom.ProblemNotVnd", sku, other == "" ? L["Common.Empty"].Value : other]); continue; }
 
             var distinct = quotes.Where(q => q.Price is not null).Select(q => q.Price!.Value).Distinct().ToList();
-            if (distinct.Count == 0) { materialProblems.Add($"{sku} chưa có giá"); continue; }
-            if (distinct.Count > 1) { materialProblems.Add($"{sku} có {distinct.Count} giá khác nhau"); continue; }
+            if (distinct.Count == 0) { materialProblems.Add(L["Bom.ProblemNoPrice", sku]); continue; }
+            if (distinct.Count > 1) { materialProblems.Add(L["Bom.ProblemMultiplePrices", sku, distinct.Count]); continue; }
 
             total += distinct[0] * m.Bom.Value;
         }
@@ -201,25 +203,25 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         problems = [];
         decimal? material = null, labor = null;
         if (materialProblems.Count == 0) material = RoundVnd(total);
-        else problems.Add("Chi phí NVL — " + string.Join(", ", materialProblems));
+        else problems.Add(L["Bom.ProblemMaterialCost", string.Join(", ", materialProblems)]);
 
         decimal? process = null;
         var totalMinutes = times.Sum(t => t.Time);
         if (totalMinutes <= 0)
         {
-            problems.Add("Chi phí nhân công, công đoạn — chưa có thời gian công đoạn");
+            problems.Add(L["Bom.ProblemNoTime"]);
         }
         else
         {
             labor = RoundVnd(totalMinutes * laborRate);
 
             var noCost = times.Where(t => t.Time > 0 && stations.GetValueOrDefault(t.StationId).Cost is null)
-                .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : $"trạm id {t.StationId}")
+                .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : L["Bom.StationId", t.StationId].Value)
                 .ToList();
             if (noCost.Count == 0)
                 process = RoundVnd(times.Sum(t => t.Time * (stations.GetValueOrDefault(t.StationId).Cost ?? 0)));
             else
-                problems.Add($"Chi phí công đoạn — trạm chưa có giá công đoạn: {string.Join(", ", noCost)}");
+                problems.Add(L["Bom.ProblemNoStationCost", string.Join(", ", noCost)]);
         }
 
         return (material, labor, process);

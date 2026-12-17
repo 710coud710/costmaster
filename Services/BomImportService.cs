@@ -3,8 +3,10 @@ using System.Text;
 using costmaster.Data;
 using costmaster.DTOs.Import;
 using costmaster.Entities;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
@@ -12,7 +14,7 @@ namespace costmaster.Services;
 /// Import file BOM: mỗi dòng là một vật tư của item.
 /// Item phải đã có (tạo từ file capacity), tra theo item_no + dwg_no.
 /// </summary>
-public class BomImportService(AppDbContext db) : IBomImportService
+public class BomImportService(AppDbContext db, IStringLocalizer<SharedResource> L) : IBomImportService
 {
     // Header phải đủ các cột này. Riêng giá trị weight được để trống (vd. vật tư phụ như tán, ốc không có khối lượng phôi).
     private static readonly string[] RequiredColumns = ["item_no", "dwg_no", "material_item", "weight", "bom"];
@@ -20,7 +22,7 @@ public class BomImportService(AppDbContext db) : IBomImportService
     private const int MaxScale = 6;
 
     // Thông báo lỗi: không lặp lại tên cột (trang kiểm tra đã ghi "cột: ..."), giá trị đặt trong ngoặc kép.
-    private const string EmptyMessage = "không được để trống.";
+    private string EmptyMessage => L["Import.CannotBeEmpty"];
 
     private record ParsedRow(int RowNo, Item Item, string MaterialNo, decimal? Weight, decimal Bom);
 
@@ -31,7 +33,7 @@ public class BomImportService(AppDbContext db) : IBomImportService
 
         if (rows.Count == 0)
         {
-            errors.Add(new ImportError(1, null, "File rỗng."));
+            errors.Add(new ImportError(1, null, L["Import.FileEmpty"]));
             return result;
         }
 
@@ -41,7 +43,7 @@ public class BomImportService(AppDbContext db) : IBomImportService
         foreach (var name in RequiredColumns)
         {
             var idx = header.FindIndex(h => h.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) errors.Add(new ImportError(1, null, $"Thiếu cột \"{name}\"."));
+            if (idx < 0) errors.Add(new ImportError(1, null, L["Import.MissingColumn", name]));
             else col[name] = idx;
         }
         if (errors.Count > 0) return result;
@@ -56,7 +58,7 @@ public class BomImportService(AppDbContext db) : IBomImportService
         // File chỉ có header: không có gì để import → báo lỗi thay vì "thành công 0 dòng".
         if (dataRows.Count == 0)
         {
-            errors.Add(new ImportError(1, null, "File không có dòng dữ liệu nào (chỉ có dòng tiêu đề)."));
+            errors.Add(new ImportError(1, null, L["Import.NoDataRows"]));
             return result;
         }
 
@@ -81,26 +83,26 @@ public class BomImportService(AppDbContext db) : IBomImportService
             if (itemNo.Length == 0)
             { errors.Add(new ImportError(rowNo, "item_no", EmptyMessage)); ok = false; }
             else if (!items.TryGetValue(itemNo, out item))
-            { errors.Add(new ImportError(rowNo, "item_no", $"\"{itemNo}\" chưa có, hãy import capacity trước.")); ok = false; }
+            { errors.Add(new ImportError(rowNo, "item_no", L["Import.ItemNotFound", itemNo])); ok = false; }
 
             if (dwgNo.Length == 0)
             { errors.Add(new ImportError(rowNo, "dwg_no", EmptyMessage)); ok = false; }
             else if (item != null && !string.Equals(dwgNo, item.DwgNo, StringComparison.OrdinalIgnoreCase))
             {
                 errors.Add(new ImportError(rowNo, "dwg_no", string.IsNullOrEmpty(item.DwgNo)
-                    ? $"\"{dwgNo}\" không khớp: item \"{itemNo}\" chưa có mã bản vẽ."
-                    : $"\"{dwgNo}\" không khớp với item \"{itemNo}\" (đang là \"{item.DwgNo}\")."));
+                    ? L["Import.DwgNoMissingOnItem", dwgNo, itemNo]
+                    : L["Import.DwgNoMismatch", dwgNo, itemNo, item.DwgNo]));
                 ok = false;
             }
 
             if (materialNo.Length == 0)
             { errors.Add(new ImportError(rowNo, "material_item", EmptyMessage)); ok = false; }
             else if (materialNo.Length > 50)
-            { errors.Add(new ImportError(rowNo, "material_item", "dài quá 50 ký tự.")); ok = false; }
+            { errors.Add(new ImportError(rowNo, "material_item", L["Import.TooLong", 50])); ok = false; }
             else if (item != null)
             {
                 if (seen.TryGetValue((item.Id, materialNo.ToUpperInvariant()), out var first))
-                { errors.Add(new ImportError(rowNo, "material_item", $"\"{materialNo}\" trùng với dòng {first} (cùng item \"{itemNo}\").")); ok = false; }
+                { errors.Add(new ImportError(rowNo, "material_item", L["Import.DuplicateMaterial", materialNo, first, itemNo])); ok = false; }
                 else seen[(item.Id, materialNo.ToUpperInvariant())] = rowNo;
             }
 
@@ -157,7 +159,7 @@ public class BomImportService(AppDbContext db) : IBomImportService
     /// Số ≥ 0, tối đa 6 chữ số thập phân. Ô trống: <paramref name="required"/> (bom) → lỗi; không bắt buộc (weight) → null.
     /// Không phải số / âm / quá giới hạn → lỗi, trả về null.
     /// </summary>
-    private static decimal? ParseNumber(string raw, string column, int rowNo, List<ImportError> errors, ref bool ok, bool required = true)
+    private decimal? ParseNumber(string raw, string column, int rowNo, List<ImportError> errors, ref bool ok, bool required = true)
     {
         if (raw.Length == 0)
         {
@@ -165,11 +167,11 @@ public class BomImportService(AppDbContext db) : IBomImportService
             return null;
         }
         if (!decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
-        { errors.Add(new ImportError(rowNo, column, $"\"{raw}\" không phải số.")); ok = false; return null; }
+        { errors.Add(new ImportError(rowNo, column, L["Import.NotNumber", raw])); ok = false; return null; }
         if (v < 0)
-        { errors.Add(new ImportError(rowNo, column, $"\"{raw}\" không được âm.")); ok = false; return null; }
+        { errors.Add(new ImportError(rowNo, column, L["Import.Negative", raw])); ok = false; return null; }
         if (v > MaxValue || decimal.Round(v, MaxScale) != v)
-        { errors.Add(new ImportError(rowNo, column, $"\"{raw}\" vượt quá giới hạn (tối đa {MaxScale} chữ số thập phân).")); ok = false; return null; }
+        { errors.Add(new ImportError(rowNo, column, L["Import.NumberOutOfRange", raw, MaxScale])); ok = false; return null; }
         return v;
     }
 }

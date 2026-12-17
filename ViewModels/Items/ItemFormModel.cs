@@ -8,17 +8,17 @@ public class ItemFormModel
 {
     public int Id { get; set; }
 
-    [Display(Name = "Item No")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [StringLength(50, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.ItemNo")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [StringLength(50, ErrorMessage = "Validation.MaxLength")]
     public string ItemNo { get; set; } = "";
 
-    [Display(Name = "Dwg No")]
-    [StringLength(50, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.DwgNo")]
+    [StringLength(50, ErrorMessage = "Validation.MaxLength")]
     public string? DwgNo { get; set; }
 
-    [Display(Name = "Description")]
-    [StringLength(255, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.Description")]
+    [StringLength(255, ErrorMessage = "Validation.MaxLength")]
     public string? Description { get; set; }
 
     public ItemRequest ToRequest() => new() { ItemNo = ItemNo, DwgNo = DwgNo, Description = Description };

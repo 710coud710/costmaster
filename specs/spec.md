@@ -90,7 +90,8 @@ costmaster/
 │   ├── ImportController.cs          # Upload File (capacity, BOM)
 │   ├── BomController.cs             # Chi tiết BOM (item kèm vật tư) + nút Tính
 │   ├── PriceProductsController.cs   # Tra cứu bảng giá (store getPriceProduct)
-│   └── HistoryController.cs         # Lịch sử tính (results_cost)
+│   ├── HistoryController.cs         # Lịch sử tính (results_cost)
+│   └── LanguageController.cs        # Đổi ngôn ngữ (cookie), xem 5.11
 ├── Views/
 │   ├── _ViewImports.cshtml
 │   ├── _ViewStart.cshtml
@@ -112,6 +113,8 @@ costmaster/
 ├── DTOs/                             # Dữ liệu vào / ra của Services: Common (QueryParams, PagedResult), Items, MaterialItems, Stations, WoConfigs, Import, Bom, PriceProducts, History
 ├── Services/                         # Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, CsvParser, Dashboard, Bom, PriceProduct, History, CurrentUser (tạm "admin"); Interfaces/
 ├── Helpers/                          # Fmt (giờ Việt Nam, định dạng số), HtmlHelpers (SortHeader, ActiveIf), ImportFileStore (file tạm import)
+├── Localization/                     # AppLanguages (vi, ja), JsonStringLocalizer (đọc Resources/Lang/*.json), SharedResource
+├── Resources/Lang/                   # vi.json, ja.json — bản dịch, key tiếng Anh (5.11)
 ├── Data/AppDbContext.cs
 ├── Entities/
 ├── Exceptions/
@@ -128,7 +131,7 @@ costmaster/
 
 Lấy từ project mẫu QES (`Views/Shared/_Layout.cshtml`, `wwwroot/css/site.css`):
 
-- **Header** cố định: nút thu gọn sidebar, logo "Q QES", thông tin người dùng (tĩnh), nút Logout (tĩnh).
+- **Header** cố định: nút thu gọn sidebar, logo "Q QES", nút đổi ngôn ngữ (Tiếng Việt / 日本語, xem 5.11), thông tin người dùng (tĩnh), nút Logout (tĩnh).
 - **Sidebar** nền xanh đậm `#172b4d`, thu gọn còn icon trên desktop, trượt ẩn trên mobile (≤ 768px).
 - **Footer**: "©2026 Innovation - Adtec Plasma Technology Vietnam".
 - Link đang mở được đánh dấu `active` theo controller hiện tại.
@@ -377,6 +380,23 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 - Tỉ lệ đơn giá theo Lot (100 / 97.5 / 97.5 / 95 / 95 %) **chưa** đưa vào cấu hình, vẫn khai báo ở `BomResultViewModel.PriceTiers`.
 - Chưa có đăng nhập nên ai mở được app cũng sửa được (như trang Stations).
 
+### 5.11. Đa ngôn ngữ (Tiếng Việt / 日本語)
+
+- **Nút đổi ngôn ngữ** trên header, ngay trước thông tin người dùng: biểu tượng `bi-translate` + tên ngôn ngữ đang dùng, bấm mở danh sách **Tiếng Việt / 日本語**. Chọn → `POST /Language/Set` (form: `code`, `returnUrl`) ghi cookie `.AspNetCore.Culture` (1 năm) rồi quay lại đúng trang đang xem, kể cả tab đang mở (`#pane-rate`). Mã khác vi / ja → bỏ qua.
+- Mặc định (chưa có cookie): **tiếng Việt**. Chỉ đổi ngôn ngữ giao diện (`UICulture`); định dạng số luôn en-US (dấu chấm thập phân, dấu phẩy hàng nghìn), giờ hiển thị vẫn giờ Việt Nam.
+- **Bản dịch**: `Resources/Lang/vi.json` và `Resources/Lang/ja.json` — JSON chuẩn (không comment), **key tiếng Anh**, gom theo nhóm (object lồng nhau), cùng bộ key ở cả 2 file:
+
+  ```json
+  { "Common": { "Save": "Lưu" }, "Bom": { "Calculated": "Đã tính và lưu {0} item." } }
+  ```
+
+  - Trong code: view `@L["Common.Save"]` (`L` inject sẵn ở `_ViewImports.cshtml`); controller `L[...]` (`AppController`); service inject `IStringLocalizer<SharedResource>`; DataAnnotations: `[Display(Name = "Field.ItemNo")]`, `ErrorMessage = "Validation.Required"` là key; JS nhận câu đã dịch qua `@Json.Serialize(...)` và `formatText(câu, a, b)` (`site.js`).
+  - `{0}`, `{1}`... là giá trị chèn lúc chạy, phải giữ trong bản dịch. Không đặt HTML trong bản dịch.
+  - Nhóm dùng chung: `Layout`, `Menu`, `Common`, `Pager`, `Field` (tên cột / tên trường), `Validation`, `Error`; còn lại theo trang: `Bom`, `Result`, `History`, `PriceProduct`, `Config`, `Import`, `Product`, `Material`, `WoConfig`, `Station`, `Dashboard`.
+  - Thiếu key ở `ja.json` → hiện tiếng Việt; thiếu ở cả 2 → hiện chính key. Môi trường Development ghi log cảnh báo key thiếu và, lúc khởi động, các key có ở file này mà file kia không có. File sai cú pháp / key lặp → app dừng lúc khởi động, báo rõ file.
+  - File chỉ đọc lúc khởi động: **sửa bản dịch xong phải khởi động lại app** (IIS: recycle Application Pool).
+- Được dịch: chữ trên giao diện, thông báo (TempData), lỗi validation, lỗi nghiệp vụ / lỗi import, tiêu đề và tên sheet file Excel xuất ra (theo ngôn ngữ lúc bấm Xuất). **Không dịch**: dữ liệu trong DB (tên trạm, tên vật tư...), mã (Metal002, SKU), tên cột file import (`item_no`...), nội dung file mẫu, tên file Excel.
+
 ## 6. Quy tắc nghiệp vụ
 
 ### 6.1. Ràng buộc dữ liệu
@@ -489,6 +509,7 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | GET | `/History` | Lịch sử tính (query: `search`, `from`, `to` (yyyy-MM-dd, giờ VN), `page`, `pageSize`, `sortBy`, `sortDir`) |
 | GET | `/SystemConfig` | Trang Cấu hình: giá trị hiện hành + lịch sử thay đổi |
 | POST | `/SystemConfig` | Lưu cấu hình (form: `Form.LaborRate`, `Form.UsdRate`, `Form.UsdMarkupPercent`) — chỉ thêm dòng cho giá trị có đổi |
+| POST | `/Language/Set` | Đổi ngôn ngữ (form: `code` = `vi` \| `ja`, `returnUrl`): ghi cookie rồi quay lại trang đang xem (5.11) |
 
 Các action Create / Edit / ToggleActive / Delete của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
 
@@ -540,10 +561,13 @@ Các action Create / Edit / ToggleActive / Delete của Stations, Delete của I
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 // Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard, Bom, PriceProduct, History, CurrentUser, SystemConfig (AddScoped)
-builder.Services.AddControllersWithViews(o =>
-{
-    // Thông báo lỗi binding (giá trị không phải số...) bằng tiếng Việt qua o.ModelBindingMessageProvider
-});
+// Đa ngôn ngữ: bản dịch Resources/Lang/{vi,ja}.json (Localization/JsonStringLocalizer), xem 5.11
+builder.Services.AddSingleton<IStringLocalizerFactory, JsonStringLocalizerFactory>();
+builder.Services.AddLocalization();
+builder.Services.AddSingleton(HtmlEncoder.Create(UnicodeRanges.All)); // chữ Việt / Nhật ra chữ thật, không thành &#x...;
+builder.Services.AddControllersWithViews()
+    .AddDataAnnotationsLocalization(/* Display.Name, ErrorMessage là key bản dịch */);
+// Thông báo lỗi binding (giá trị không phải số...) theo ngôn ngữ đang chọn: MvcOptions.ModelBindingMessageProvider
 
 var app = builder.Build();
 if (!app.Environment.IsDevelopment())
@@ -552,8 +576,9 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/Home/Error", "?code={0}");
-// Culture cố định en-US, không đọc culture từ request: số thập phân dùng dấu chấm khi binding form và khi hiển thị
-app.UseRequestLocalization(/* DefaultRequestCulture = en-US, RequestCultureProviders = [] */);
+// Culture (số) cố định en-US: số thập phân dùng dấu chấm khi binding form và khi hiển thị.
+// UICulture = vi (mặc định) / ja, đọc từ cookie .AspNetCore.Culture (CookieRequestCultureProvider)
+app.UseRequestLocalization(/* DefaultRequestCulture = en-US / vi, SupportedUICultures = vi, ja */);
 app.UseStaticFiles();
 app.UseRouting();
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");

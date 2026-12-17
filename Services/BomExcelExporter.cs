@@ -3,6 +3,7 @@ using ClosedXML.Excel;
 using costmaster.DTOs.Bom;
 using costmaster.Helpers;
 using costmaster.ViewModels.Bom;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
@@ -21,13 +22,14 @@ public static class BomExcelExporter
     public static string FileName(DateTime utcNow) =>
         $"bang_tinh_gia_tkl_{utcNow.AddHours(7).ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.xlsx";
 
-    public static byte[] Build(BomResultDto data, DateTime utcNow)
+    /// <param name="L">Bản dịch theo ngôn ngữ đang chọn (tiêu đề, header, tên sheet).</param>
+    public static byte[] Build(BomResultDto data, DateTime utcNow, IStringLocalizer L)
     {
         var tiers = BomResultViewModel.PriceTiers;
         var stations = data.Stations;
 
         using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add("Bảng tính giá");
+        var ws = wb.Worksheets.Add(L["Result.PriceTab"].Value);
 
         // Cột: Item, Mã bản vẽ, Giá gốc, các cột đơn giá, 3 chi phí, các trạm, Total.
         var colPrice = 3;
@@ -37,7 +39,7 @@ public static class BomExcelExporter
         var lastCol = colTotal;
 
         // ---- Tiêu đề ----
-        ws.Cell(1, 1).Value = "BẢNG TÍNH GIÁ THÀNH SẢN PHẨM TẤM KIM LOẠI";
+        ws.Cell(1, 1).Value = L["Result.Heading"].Value;
         ws.Range(1, 1, 1, lastCol).Merge().Style.Font.SetBold().Font.SetFontSize(14);
         var first = data.Rows.Min(r => r.CalculatedAt);
         var last = data.Rows.Max(r => r.CalculatedAt);
@@ -49,7 +51,7 @@ public static class BomExcelExporter
 
         // ---- Header dòng trên (4): Giá gốc, %, đơn giá nhân công, giá công đoạn trạm ----
         const int top = 4, head = 5, firstData = 6;
-        ws.Cell(top, colPrice).Value = "Giá gốc";
+        ws.Cell(top, colPrice).Value = L["Result.BasePrice"].Value;
         for (var i = 0; i < tiers.Count; i++)
         {
             var c = ws.Cell(top, colPrice + 1 + i);
@@ -57,8 +59,8 @@ public static class BomExcelExporter
             c.Style.NumberFormat.Format = "0.00%";
         }
         // Giá nhân công lúc tính; item tính với cấu hình khác nhau → "a / b" như trang kết quả.
-        ws.Cell(top, colCost + 1).Value =
-            $"Đơn giá\n{BomResultViewModel.ConfigText(data.Rows, c => c.LaborRate, v => Fmt.Money(v))}/phút";
+        ws.Cell(top, colCost + 1).Value = L["Result.UnitPrice"].Value + "\n"
+            + L["Result.PerMinute", BomResultViewModel.ConfigText(data.Rows, c => c.LaborRate, v => Fmt.Money(v))].Value;
         for (var i = 0; i < stations.Count; i++)
         {
             var c = ws.Cell(top, colStation + i);
@@ -67,17 +69,18 @@ public static class BomExcelExporter
         }
 
         // ---- Header dòng dưới (5): tên cột ----
-        ws.Cell(head, 1).Value = "Item";
-        ws.Cell(head, 2).Value = "Mã bản vẽ";
-        ws.Cell(head, colPrice).Value = "Đơn giá sản xuất tại ADV(VND)\n(1PCS)";
+        ws.Cell(head, 1).Value = L["Field.Item"].Value;
+        ws.Cell(head, 2).Value = L["Field.DrawingNo"].Value;
+        var advUnitPrice = L["Result.AdvUnitPrice"].Value;
+        ws.Cell(head, colPrice).Value = advUnitPrice + "\n" + L["Result.Pcs", 1].Value;
         for (var i = 0; i < tiers.Count; i++)
-            ws.Cell(head, colPrice + 1 + i).Value = $"Đơn giá sản xuất tại ADV(VND)\n({tiers[i].Quantity}PCS)";
-        ws.Cell(head, colCost).Value = "Chi phí NVL\n(VND)";
-        ws.Cell(head, colCost + 1).Value = "Chi phí nhân công\n(VND)";
-        ws.Cell(head, colCost + 2).Value = "Chi phí công đoạn\n(VND)";
+            ws.Cell(head, colPrice + 1 + i).Value = advUnitPrice + "\n" + L["Result.Pcs", tiers[i].Quantity].Value;
+        ws.Cell(head, colCost).Value = L["Result.MaterialCost"].Value + "\n(VND)";
+        ws.Cell(head, colCost + 1).Value = L["Result.LaborCost"].Value + "\n(VND)";
+        ws.Cell(head, colCost + 2).Value = L["Result.ProcessCost"].Value + "\n(VND)";
         for (var i = 0; i < stations.Count; i++)
             ws.Cell(head, colStation + i).Value = stations[i].Code;
-        ws.Cell(head, colTotal).Value = "Total";
+        ws.Cell(head, colTotal).Value = L["Result.Total"].Value;
 
         var header = ws.Range(top, 1, head, lastCol);
         header.Style.Font.SetBold()
@@ -118,7 +121,7 @@ public static class BomExcelExporter
         ws.Row(top).Height = 30;
         ws.SheetView.Freeze(head, 1);
 
-        AddExchangeSheet(wb, data);
+        AddExchangeSheet(wb, data, L);
 
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
@@ -130,12 +133,12 @@ public static class BomExcelExporter
     /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) theo cấu hình lúc tính của item
     /// (<see cref="DTOs.Config.PricingConfig.UsdOf"/>, = công thức Excel =ROUND(E/$H$1*1.05,2) với 26,266 và +5%).
     /// </summary>
-    private static void AddExchangeSheet(XLWorkbook wb, BomResultDto data)
+    private static void AddExchangeSheet(XLWorkbook wb, BomResultDto data, IStringLocalizer L)
     {
         var tiers = BomResultViewModel.PriceTiers;
-        var ws = wb.Worksheets.Add("Tỉ giá");
+        var ws = wb.Worksheets.Add(L["Result.RateSheet"].Value);
 
-        string[] headers = ["Item", "Item Name", "Lot", "VND", "USD"];
+        string[] headers = [L["Field.Item"].Value, L["Result.ItemName"].Value, L["Field.Lot"].Value, "VND", "USD"];
         for (var i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
         ws.Range(1, 1, 1, headers.Length).Style.Font.SetBold()
             .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);

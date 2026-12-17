@@ -1,7 +1,7 @@
 ﻿@model costmaster.ViewModels.Bom.BomResultViewModel
 @using costmaster.ViewModels.Bom
 @{
-    ViewData["Title"] = "Kết quả tính";
+    ViewData["Title"] = L["Result.Title"].Value;
     // Mở từ Lịch sử có thể gồm item tính ở nhiều lần khác nhau → hiện khoảng thời gian.
     var first = Fmt.Time(Model.Rows.Min(r => r.CalculatedAt));
     var last = Fmt.Time(Model.Rows.Max(r => r.CalculatedAt));
@@ -11,12 +11,12 @@
     var usdRates = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdRate, v => Fmt.Money(v));
     var usdMarkups = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdMarkupPercent, v => $"+{Fmt.Num(v)}%");
     var mixedTitle = BomResultViewModel.MixedConfig(Model.Rows)
-        ? "Các item được tính với cấu hình khác nhau; mỗi dòng dùng cấu hình lúc tính." : null;
+        ? L["Result.MixedConfig"].Value : null;
 }
 
 <div class="page-header">
     <div>
-        <h1>BẢNG TÍNH GIÁ THÀNH SẢN PHẨM TẤM KIM LOẠI</h1>
+        <h1>@L["Result.Heading"]</h1>
         @* <div class="text-muted small mt-1">
             @Model.Rows.Count item · @(first == last ? $"tính lúc {last}" : $"tính từ {first} đến {last}") · người tính @users
         </div> *@
@@ -24,9 +24,9 @@
     <div class="d-flex gap-2">
         @* Xuất Excel đúng các item đang xem. *@
         <a href="@Url.Action("Export")?@string.Join("&", Model.Rows.Select(r => $"itemIds={r.ItemId}"))" class="btn btn-success">
-            <i class="bi bi-file-earmark-excel"></i> Xuất Excel
+            <i class="bi bi-file-earmark-excel"></i> @L["Common.ExportExcel"]
         </a>
-        <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> Lịch sử tính</a>
+        <a asp-controller="History" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-clock-history"></i> @L["Menu.History"]</a>
         @* <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Quay lại BOM</a> *@
     </div>
 </div>
@@ -36,13 +36,13 @@
     <li class="nav-item" role="presentation">
         <button class="nav-link active" id="tab-price" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#pane-price"
                 aria-controls="pane-price" aria-selected="true">
-            <i class="bi bi-table"></i> Bảng tính giá
+            <i class="bi bi-table"></i> @L["Result.PriceTab"]
         </button>
     </li>
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-rate" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#pane-rate"
                 aria-controls="pane-rate" aria-selected="false">
-            <i class="bi bi-currency-exchange"></i> Giá bán kinh doanh
+            <i class="bi bi-currency-exchange"></i> @L["Result.SalesTab"]
         </button>
     </li>
 </ul>
@@ -57,13 +57,13 @@
                     <tr>
                         <th class="sticky-col"></th>
                         <th></th>
-                        <th class="price-pct">Giá gốc</th>
+                        <th class="price-pct">@L["Result.BasePrice"]</th>
                         @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                         {
                             <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
                         }
                         <th></th>
-                        <th class="price-pct" title="@mixedTitle">Đơn giá<br />@laborRates/phút</th>
+                        <th class="price-pct" title="@mixedTitle">@L["Result.UnitPrice"]<br />@L["Result.PerMinute", laborRates]</th>
                         <th></th>
                         @foreach (var s in Model.Stations)
                         {
@@ -72,22 +72,22 @@
                         <th></th>
                     </tr>
                     <tr>
-                        <th class="sticky-col">Item</th>
-                        <th>Mã bản vẽ</th>
-                        <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(1PCS)</th>
+                        <th class="sticky-col">@L["Field.Item"]</th>
+                        <th>@L["Field.DrawingNo"]</th>
+                        <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", 1]</th>
                         @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                         {
-                            <th class="price-col">Đơn giá sản xuất tại ADV(VND)<br />(@(tier.Quantity)PCS)</th>
+                            <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", tier.Quantity]</th>
                         }
-                        <th class="price-col">Chi phí NVL<br />(VND)</th>
-                        <th class="price-col">Chi phí nhân công<br />(VND)</th>
-                        <th class="price-col">Chi phí công đoạn<br />(VND)</th>
+                        <th class="price-col">@L["Result.MaterialCost"]<br />(VND)</th>
+                        <th class="price-col">@L["Result.LaborCost"]<br />(VND)</th>
+                        <th class="price-col">@L["Result.ProcessCost"]<br />(VND)</th>
                         @* <th>Phân loại</th> *@
                         @foreach (var s in Model.Stations)
                         {
                             <th class="num" title="@s.Name">@s.Code</th>
                         }
-                        <th class="num">Total</th>
+                        <th class="num">@L["Result.Total"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -130,7 +130,7 @@
     <div class="tab-pane fade card-body" id="pane-rate" role="tabpanel" aria-labelledby="tab-rate">
         @* Tỉ giá lúc tính dùng để quy đổi, đặt ngay trên bảng để dễ quan sát. *@
         <div class="rate-info mb-2" title="@mixedTitle">
-            <span class="text-muted">Tỉ giá:</span>
+            <span class="text-muted">@L["Result.RateLabel"]</span>
             <span class="fw-bold">1 USD = @usdRates VND</span>
         </div>
         <div class="table-responsive">
@@ -145,9 +145,9 @@
                         <th class="price-pct" title="@mixedTitle">@usdMarkups</th>
                     </tr>
                     <tr>
-                        <th class="sticky-col" title="Item">Item</th>
-                        <th class="rate-name" title="Mã bản vẽ (DWG No) của item">Item Name</th>
-                        <th title="Số lượng (PCS)">Lot</th>
+                        <th class="sticky-col" title="@L["Field.Item"]">@L["Field.Item"]</th>
+                        <th class="rate-name" title="@L["Result.ItemNameTitle"]">@L["Result.ItemName"]</th>
+                        <th title="@L["Result.QuantityPcs"]">@L["Field.Lot"]</th>
                         <th class="price-col">VND</th>
                         <th class="price-col">USD</th>
                     </tr>

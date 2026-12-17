@@ -44,7 +44,7 @@ public class StationsController(IStationService stations) : AppController
         try
         {
             var created = await stations.CreateAsync(vm.ToRequest());
-            Success($"Đã thêm trạm '{created.StationCode}'.");
+            Success(L["Station.Created", created.StationCode]);
             return BackToList(returnUrl);
         }
         catch (ConflictException ex)
@@ -77,7 +77,7 @@ public class StationsController(IStationService stations) : AppController
         try
         {
             var updated = await stations.UpdateAsync(id, vm.ToRequest());
-            Success($"Đã cập nhật trạm '{updated.StationCode}'.");
+            Success(L["Station.Updated", updated.StationCode]);
             return BackToList(returnUrl);
         }
         catch (NotFoundException)
@@ -100,8 +100,8 @@ public class StationsController(IStationService stations) : AppController
             var current = await stations.GetByIdAsync(id);
             var updated = await stations.SetActiveAsync(id, !current.IsActive);
             Success(updated.IsActive
-                ? $"Đã bật trạm '{updated.StationCode}'."
-                : $"Đã tắt trạm '{updated.StationCode}'.");
+                ? L["Station.Activated", updated.StationCode]
+                : L["Station.Deactivated", updated.StationCode]);
         }
         catch (NotFoundException ex)
         {
@@ -118,7 +118,7 @@ public class StationsController(IStationService stations) : AppController
         {
             var station = await stations.GetByIdAsync(id);
             await stations.DeleteAsync(id);
-            Success($"Đã xóa trạm '{station.StationCode}'.");
+            Success(L["Station.Deleted", station.StationCode]);
         }
         catch (Exception ex) when (ex is NotFoundException or ConflictException)
         {

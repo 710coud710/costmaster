@@ -15,25 +15,25 @@ public class StationIndexViewModel
 /// <summary>Form thêm / sửa Station.</summary>
 public class StationFormViewModel
 {
-    [Display(Name = "Station Code")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [StringLength(50, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.StationCode")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [StringLength(50, ErrorMessage = "Validation.MaxLength")]
     public string StationCode { get; set; } = "";
 
-    [Display(Name = "Station Name")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [StringLength(100, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.StationName")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [StringLength(100, ErrorMessage = "Validation.MaxLength")]
     public string StationName { get; set; } = "";
 
-    [Display(Name = "Description")]
-    [StringLength(255, ErrorMessage = "{0} tối đa {1} ký tự.")]
+    [Display(Name = "Field.Description")]
+    [StringLength(255, ErrorMessage = "Validation.MaxLength")]
     public string? Description { get; set; }
 
-    [Display(Name = "Hoạt động")]
+    [Display(Name = "Field.Active")]
     public bool IsActive { get; set; } = true;
 
-    [Display(Name = "Giá công đoạn (VND/phút)")]
-    [Range(typeof(decimal), "0", "999999999999", ErrorMessage = "{0} phải từ {1} trở lên.")]
+    [Display(Name = "Field.StationCost")]
+    [Range(typeof(decimal), "0", "999999999999", ErrorMessage = "Validation.MinValue")]
     public decimal? StationCost { get; set; }
 
     public StationRequest ToRequest() => new()

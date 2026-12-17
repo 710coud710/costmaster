@@ -29,8 +29,8 @@ public class SystemConfigController(ISystemConfigService configs) : AppControlle
         }
 
         var changed = await configs.UpdateAsync(vm.Form.ToConfig());
-        if (changed > 0) Success($"Đã cập nhật {changed} giá trị, áp dụng cho các lần Tính từ bây giờ.");
-        else Info("Không có thay đổi.");
+        if (changed > 0) Success(L["Config.Updated", changed]);
+        else Info(L["Config.NoChanges"]);
         // Post / Redirect / Get: F5 không gửi lại form.
         return RedirectToAction(nameof(Index));
     }

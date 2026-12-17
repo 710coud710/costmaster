@@ -14,23 +14,23 @@
     <div class="@(dt ? "" : "text-muted small")">
         @if (Model.TotalCount == 0)
         {
-            <span>Không có dữ liệu</span>
+            <span>@L["Common.NoData"]</span>
         }
         else if (dt)
         {
-            <span>Dòng @Model.FirstIndex đến @Model.LastIndex trong tổng @Model.TotalCount dòng</span>
+            <span>@L["Pager.RowsOfTotal", Model.FirstIndex, Model.LastIndex, Model.TotalCount]</span>
         }
         else
         {
-            <span>Hiển thị @Model.FirstIndex–@Model.LastIndex / @Model.TotalCount</span>
+            <span>@L["Pager.ShowingRange", Model.FirstIndex, Model.LastIndex, Model.TotalCount]</span>
         }
     </div>
     @if (Model.TotalPages > 1 || (dt && Model.TotalPages == 1))
     {
-        <nav aria-label="Phân trang">
+        <nav aria-label="@L["Pager.Pagination"]">
             <ul class="pagination @(dt ? "" : "pagination-sm") mb-0">
                 <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
-                    <a class="page-link" href="@Url.Action(null, Model.With(("page", Model.Page - 1)))" aria-label="Trang trước">@if (dt) {<text>Trước</text>} else {<text>&laquo;</text>}</a>
+                    <a class="page-link" href="@Url.Action(null, Model.With(("page", Model.Page - 1)))" aria-label="@L["Pager.PreviousPage"]">@if (dt) {@L["Pager.Previous"]} else {<text>&laquo;</text>}</a>
                 </li>
                 @if (from > 1)
                 {
@@ -49,7 +49,7 @@
                     <li class="page-item"><a class="page-link" href="@Url.Action(null, Model.With(("page", Model.TotalPages)))">@Model.TotalPages</a></li>
                 }
                 <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
-                    <a class="page-link" href="@Url.Action(null, Model.With(("page", Model.Page + 1)))" aria-label="Trang sau">@if (dt) {<text>Sau</text>} else {<text>&raquo;</text>}</a>
+                    <a class="page-link" href="@Url.Action(null, Model.With(("page", Model.Page + 1)))" aria-label="@L["Pager.NextPage"]">@if (dt) {@L["Pager.Next"]} else {<text>&raquo;</text>}</a>
                 </li>
             </ul>
         </nav>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
@@ -22,7 +23,8 @@ public static class ImportFileReader
     public static bool IsSupported(string? extension) =>
         extension is not null && Extensions.Contains(extension.ToLowerInvariant());
 
-    public static async Task<List<List<string>>> ReadAsync(Stream stream, string extension)
+    /// <param name="L">Bản dịch cho thông báo lỗi của <see cref="ImportFileFormatException"/>.</param>
+    public static async Task<List<List<string>>> ReadAsync(Stream stream, string extension, IStringLocalizer L)
     {
         switch (extension.ToLowerInvariant())
         {
@@ -31,9 +33,9 @@ public static class ImportFileReader
                 using (var reader = new StreamReader(stream, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true, leaveOpen: true))
                     return CsvParser.Parse(await reader.ReadToEndAsync());
             case Xlsx:
-                return ReadXlsx(stream);
+                return ReadXlsx(stream, L);
             default:
-                throw new ImportFileFormatException("Chỉ chấp nhận file .csv hoặc .xlsx (Excel).");
+                throw new ImportFileFormatException(L["Import.UnsupportedFormat"]);
         }
     }
 
@@ -42,13 +44,13 @@ public static class ImportFileReader
     /// Số lấy theo giá trị thật trong ô (không theo định dạng hiển thị), dấu chấm thập phân: 1.5, 0.02438.
     /// Ô công thức lấy giá trị đã tính.
     /// </summary>
-    private static List<List<string>> ReadXlsx(Stream stream)
+    private static List<List<string>> ReadXlsx(Stream stream, IStringLocalizer L)
     {
         XLWorkbook wb;
         try { wb = new XLWorkbook(stream); }
         catch (Exception ex)
         {
-            throw new ImportFileFormatException("Không đọc được file Excel: file hỏng hoặc không phải định dạng .xlsx.", ex);
+            throw new ImportFileFormatException(L["Import.ExcelUnreadable"], ex);
         }
 
         using (wb)

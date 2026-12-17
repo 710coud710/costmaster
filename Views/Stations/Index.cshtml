@@ -1,6 +1,6 @@
 @model costmaster.ViewModels.Stations.StationIndexViewModel
 @{
-    ViewData["Title"] = "Stations";
+    ViewData["Title"] = L["Station.ListTitle"].Value;
     var q = Model.Query;
     var state = Model.State;
     // URL hiện tại (kèm query) để quay lại đúng trang sau khi thêm / sửa / bật-tắt / xóa.
@@ -8,7 +8,7 @@
 }
 
 <div class="page-header">
-    <h1>Danh sách công đoạn</h1>
+    <h1>@L["Station.ListHeading"]</h1>
     @* <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm Station</a> *@
 </div>
 
@@ -18,11 +18,11 @@
             <table class="table table-hover table-sm align-middle mb-0">
                 <thead>
                     <tr>
-                        <th>@Html.SortHeader(state, "Mã công đoạn", "stationCode")</th>
-                        <th>@Html.SortHeader(state, "Tên công đoạn", "stationName")</th>
-                        <th>@Html.SortHeader(state, "Giá công đoạn(VND)", "stationCost")</th>
-                        <th>Trạng thái</th>
-                        <th>@Html.SortHeader(state, "Ngày tạo", "createAt")</th>
+                        <th>@Html.SortHeader(state, L["Station.Code"].Value, "stationCode")</th>
+                        <th>@Html.SortHeader(state, L["Station.Name"].Value, "stationName")</th>
+                        <th>@Html.SortHeader(state, L["Station.Cost"].Value, "stationCost")</th>
+                        <th>@L["Common.Status"]</th>
+                        <th>@Html.SortHeader(state, L["Station.CreatedAt"].Value, "createAt")</th>
                         @* <th class="text-end">Thao tác</th> *@
                     </tr>
                 </thead>
@@ -30,7 +30,7 @@
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">Không có trạm nào.</td>
+                            <td colspan="8" class="text-center text-muted py-4">@L["Station.Empty"]</td>
                         </tr>
                     }
                     @foreach (var s in Model.Items)
@@ -44,11 +44,11 @@
                             <td>
                                 @if (s.IsActive)
                                 {
-                                    <span class="badge bg-success">Hoạt động</span>
+                                    <span class="badge bg-success">@L["Common.Active"]</span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-secondary">Ngưng</span>
+                                    <span class="badge bg-secondary">@L["Common.Inactive"]</span>
                                 }
                             </td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>

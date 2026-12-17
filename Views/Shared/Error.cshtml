@@ -1,7 +1,7 @@
 @model ErrorViewModel
 @{
     var notFound = Model.StatusCode == 404;
-    ViewData["Title"] = notFound ? "Không tìm thấy" : "Lỗi";
+    ViewData["Title"] = notFound ? L["Error.NotFound"] : L["Error.Title"];
 }
 
 <div class="card border-0 shadow-sm">
@@ -9,19 +9,19 @@
         @if (notFound)
         {
             <i class="bi bi-search display-4 text-secondary"></i>
-            <h2 class="mt-3">404 – Không tìm thấy</h2>
-            <p class="text-muted">Trang hoặc dữ liệu bạn yêu cầu không tồn tại hoặc đã bị xóa.</p>
+            <h2 class="mt-3">404 – @L["Error.NotFound"]</h2>
+            <p class="text-muted">@L["Error.NotFoundText"]</p>
         }
         else
         {
             <i class="bi bi-exclamation-triangle display-4 text-danger"></i>
-            <h2 class="mt-3 text-danger">Đã xảy ra lỗi</h2>
-            <p class="text-muted">Không thể xử lý yêu cầu. Vui lòng thử lại hoặc liên hệ quản trị hệ thống.</p>
+            <h2 class="mt-3 text-danger">@L["Error.Occurred"]</h2>
+            <p class="text-muted">@L["Error.OccurredText"]</p>
             @if (Model.ShowRequestId)
             {
-                <p class="small text-muted">Mã yêu cầu: <code>@Model.RequestId</code></p>
+                <p class="small text-muted">@L["Error.RequestId"] <code>@Model.RequestId</code></p>
             }
         }
-        <a asp-controller="Bom" asp-action="Index" class="btn btn-primary mt-2"><i class="bi bi-house-door"></i> Về trang chủ</a>
+        <a asp-controller="Bom" asp-action="Index" class="btn btn-primary mt-2"><i class="bi bi-house-door"></i> @L["Error.BackHome"]</a>
     </div>
 </div>

@@ -7,13 +7,13 @@ public class WoConfigAddModel
 {
     public int ItemId { get; set; }
 
-    [Display(Name = "Trạm")]
-    [Required(ErrorMessage = "Vui lòng chọn trạm.")]
+    [Display(Name = "Field.Station")]
+    [Required(ErrorMessage = "Validation.SelectStation")]
     public int? StationId { get; set; }
 
-    [Display(Name = "Time (phút)")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [Range(0.0001, 999999.9999, ErrorMessage = "{0} phải lớn hơn 0 và không quá {2}.")]
+    [Display(Name = "Field.TimeMinutes")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [Range(0.0001, 999999.9999, ErrorMessage = "Validation.GreaterThanZeroMax")]
     public decimal? Time { get; set; }
 }
 
@@ -24,8 +24,8 @@ public class WoConfigEditModel
 
     public int Id { get; set; }
 
-    [Display(Name = "Time (phút)")]
-    [Required(ErrorMessage = "{0} là bắt buộc.")]
-    [Range(0.0001, 999999.9999, ErrorMessage = "{0} phải lớn hơn 0 và không quá {2}.")]
+    [Display(Name = "Field.TimeMinutes")]
+    [Required(ErrorMessage = "Validation.Required")]
+    [Range(0.0001, 999999.9999, ErrorMessage = "Validation.GreaterThanZeroMax")]
     public decimal? Time { get; set; }
 }

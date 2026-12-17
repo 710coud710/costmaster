@@ -1,7 +1,8 @@
 ﻿@using costmaster.ViewModels.Import
+@using Microsoft.AspNetCore.Html
 @model ImportPreviewViewModel
 @{
-    ViewData["Title"] = $"Kiểm tra file {Model.TypeLabel}";
+    ViewData["Title"] = L["Import.PreviewTitle", Model.TypeLabel].Value;
     // Lỗi gom theo dòng trong file (dòng 1 = tiêu đề).
     var errorsByRow = Model.Errors.GroupBy(e => e.Row).ToDictionary(g => g.Key, g => g.ToList());
     var headerErrors = errorsByRow.TryGetValue(1, out var he) ? he : [];
@@ -33,33 +34,41 @@
             </div>
         }
     }
+
+    // Câu dịch có phần in đậm: câu dịch (không chứa thẻ HTML) làm khuôn, tham số được mã hóa HTML; Bold(...) bọc thêm <strong>.
+    IHtmlContent Sentence(string key, params object[] args) => new HtmlFormattableString(L[key].Value, args);
+    static IHtmlContent Bold(object value) =>
+        new HtmlContentBuilder().AppendHtml("<strong>").Append($"{value}").AppendHtml("</strong>");
 }
 
 <div class="page-header">
-    <h1>Kiểm tra file @Model.TypeLabel</h1>
+    <h1>@L["Import.PreviewTitle", Model.TypeLabel]</h1>
     <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i> Quay lại
+        <i class="bi bi-arrow-left"></i> @L["Common.Back"]
     </a>
 </div>
 
 <p class="text-muted">
-    <i class="bi bi-file-earmark-spreadsheet"></i> File: <strong>@Model.FileName</strong>
+    <i class="bi bi-file-earmark-spreadsheet"></i> @L["Import.FileLabel"] <strong>@Model.FileName</strong>
 </p>
 
 @if (Model.HasErrors)
 {
     <div class="alert alert-danger">
         <i class="bi bi-x-octagon-fill me-1"></i>
-        File không hợp lệ:
-        @if (badDataRows > 0)
+        @if (badDataRows > 0 && headerErrors.Count > 0)
         {
-            <strong>@badDataRows</strong><text> / @totalRows dòng dữ liệu không hợp lệ (tô đỏ trong bảng bên dưới)</text>
+            @(Sentence("Import.InvalidDataRowsAndHeader", Bold(badDataRows), totalRows))
         }
-        @if (headerErrors.Count > 0)
+        else if (badDataRows > 0)
         {
-            <text>@(badDataRows > 0 ? ", " : "")dòng tiêu đề (dòng 1) không hợp lệ</text>
-        }.
-        Chưa có dữ liệu nào được ghi, hãy sửa file rồi upload lại.
+            @(Sentence("Import.InvalidDataRows", Bold(badDataRows), totalRows))
+        }
+        else
+        {
+            @L["Import.InvalidHeader"]
+        }
+        @L["Import.NothingSaved"]
         @if (headerErrors.Count > 0)
         {
             <div class="mt-2">
@@ -72,8 +81,8 @@ else
 {
     <div class="alert alert-success">
         <i class="bi bi-check-circle-fill me-1"></i>
-        File hợp lệ: <strong>@totalRows</strong> dòng hợp lệ.
-        Dữ liệu <strong>chưa được ghi</strong> cho đến khi bấm "Xác nhận import".
+        @(Sentence("Import.ValidFile", Bold(totalRows)))
+        @(Sentence("Import.NotSavedUntilConfirm", Bold(L["Import.NotSaved"].Value), L["Import.Confirm"].Value))
     </div>
 }
 
@@ -82,12 +91,12 @@ else
 {
     <div class="card mb-3">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span class="fw-semibold"><i class="bi bi-table"></i> Nội dung file</span>
+            <span class="fw-semibold"><i class="bi bi-table"></i> @L["Import.FileContent"]</span>
             @if (badDataRows > 0)
             {
                 <div class="form-check form-switch mb-0">
                     <input class="form-check-input" type="checkbox" id="onlyErrors" autocomplete="off" />
-                    <label class="form-check-label" for="onlyErrors">Chỉ hiện dòng lỗi</label>
+                    <label class="form-check-label" for="onlyErrors">@L["Import.OnlyErrorRows"]</label>
                 </div>
             }
         </div>
@@ -95,11 +104,11 @@ else
             <table class="table table-bordered table-sm align-middle mb-0">
                 <thead>
                     <tr>
-                        <th class="num col-min">Dòng</th>
-                        <th class="text-center col-min" title="Trạng thái dòng"><i class="bi bi-check2-square"></i></th>
+                        <th class="num col-min">@L["Import.Row"]</th>
+                        <th class="text-center col-min" title="@L["Import.RowStatus"]"><i class="bi bi-check2-square"></i></th>
                         @if (badDataRows > 0)
                         {
-                            <th class="err-col">Lỗi</th>
+                            <th class="err-col">@L["Import.ErrorColumn"]</th>
                         }
                         @for (var i = 0; i < header.Count; i++)
                         {
@@ -117,11 +126,11 @@ else
                             <td class="text-center">
                                 @if (bad)
                                 {
-                                    <i class="bi bi-x-circle-fill text-danger" title="Dòng không hợp lệ"></i>
+                                    <i class="bi bi-x-circle-fill text-danger" title="@L["Import.RowInvalid"]"></i>
                                 }
                                 else if (validated)
                                 {
-                                    <i class="bi bi-check-circle-fill text-success" title="Dòng hợp lệ"></i>
+                                    <i class="bi bi-check-circle-fill text-success" title="@L["Import.RowValid"]"></i>
                                 }
                             </td>
                             @if (badDataRows > 0)
@@ -153,7 +162,7 @@ else
 @if (Model.HasErrors)
 {
     <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-primary">
-        <i class="bi bi-arrow-repeat"></i> Chọn file khác
+        <i class="bi bi-arrow-repeat"></i> @L["Import.ChooseAnotherFile"]
     </a>
 }
 else
@@ -163,14 +172,14 @@ else
             <input type="hidden" name="token" value="@Model.Token" />
             <input type="hidden" name="type" value="@Model.Type" />
             <button type="submit" class="btn btn-primary">
-                <i class="bi bi-cloud-upload"></i> Xác nhận import
+                <i class="bi bi-cloud-upload"></i> @L["Import.Confirm"]
             </button>
         </form>
         <form asp-action="Cancel" method="post">
             <input type="hidden" name="token" value="@Model.Token" />
             <input type="hidden" name="type" value="@Model.Type" />
             <button type="submit" class="btn btn-outline-secondary">
-                <i class="bi bi-x-lg"></i> Hủy
+                <i class="bi bi-x-lg"></i> @L["Common.Cancel"]
             </button>
         </form>
     </div>
@@ -178,13 +187,16 @@ else
 
 @section Scripts {
     <script>
+        var T = @(Json.Serialize(new { importing = L["Import.Importing"].Value }));
+
         // Khóa nút Xác nhận để tránh gửi 2 lần.
         var confirmForm = document.getElementById('confirm-form');
         if (confirmForm) {
             confirmForm.addEventListener('submit', function () {
                 var btn = confirmForm.querySelector('button[type="submit"]');
                 btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang import...';
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> ';
+                btn.appendChild(document.createTextNode(T.importing));
             });
         }
 

@@ -2,8 +2,10 @@ using costmaster.Data;
 using costmaster.DTOs.Config;
 using costmaster.Entities;
 using costmaster.Exceptions;
+using costmaster.Localization;
 using costmaster.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
@@ -11,7 +13,7 @@ namespace costmaster.Services;
 /// Cấu hình tính giá (bảng system_config, vài chục dòng). Không sửa / xóa dòng: đổi giá trị = thêm dòng mới,
 /// nhờ đó kết quả đã tính vẫn tra được giá trị lúc tính (<see cref="PricingConfigHistory.At"/>).
 /// </summary>
-public class SystemConfigService(AppDbContext db, ICurrentUser currentUser) : ISystemConfigService
+public class SystemConfigService(AppDbContext db, ICurrentUser currentUser, IStringLocalizer<SharedResource> L) : ISystemConfigService
 {
     public async Task<PricingConfigHistory> LoadAsync()
     {
@@ -21,7 +23,7 @@ public class SystemConfigService(AppDbContext db, ICurrentUser currentUser) : IS
         var missing = PricingConfig.Keys.Where(k => !rows.Any(r => r.Key == k)).ToList();
         if (missing.Count > 0)
             throw new BadRequestException(
-                $"Chưa có cấu hình {string.Join(", ", missing.Select(k => $"\"{k}\""))} trong bảng system_config, hãy chạy database/QES_create_tables.sql.");
+                L["Config.MissingKeys", string.Join(", ", missing.Select(k => $"\"{k}\""))].Value);
         return new PricingConfigHistory(rows);
     }
 

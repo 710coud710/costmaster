@@ -1,7 +1,7 @@
 @model costmaster.ViewModels.Bom.BomIndexViewModel
 @using costmaster.ViewModels.Bom
 @{
-    ViewData["Title"] = "BOM";
+    ViewData["Title"] = L["Bom.Title"].Value;
     ViewData["PagerStyle"] = "dt"; // _Pager: "Dòng x đến y trong tổng z dòng", nút Trước / Sau
     var q = Model.Query;
     var state = Model.State;
@@ -12,20 +12,20 @@
 }
 
 <div class="page-header">
-    <h1>Chờ tính báo giá</h1>
+    <h1>@L["Bom.Heading"]</h1>
 
     @* Nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi.
        Khóa khi không có dữ liệu (server) hoặc chưa tick dòng nào (JS). *@
     <form method="post" asp-action="Calculate" id="calcForm" class="d-flex flex-wrap align-items-center gap-2">
-        <span id="selInfo" class="text-muted small">@(Model.Rows.Count == 0 ? "Không có dữ liệu để tính" : "Chưa chọn dòng nào")</span>
+        <span id="selInfo" class="text-muted small">@(Model.Rows.Count == 0 ? L["Bom.NoDataToCalc"] : L["Bom.NoneSelected"])</span>
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <button type="submit" id="calcBtn" class="btn btn-primary" disabled="@(Model.Rows.Count == 0)"><i class="bi bi-calculator"></i> Tính</button>
+        <button type="submit" id="calcBtn" class="btn btn-primary" disabled="@(Model.Rows.Count == 0)"><i class="bi bi-calculator"></i> @L["Common.Calculate"]</button>
     </form>
 </div>
 
 @if (Model.NameError is not null)
 {
-    <div class="alert alert-warning">@Model.NameError Cột Material Name tạm để trống.</div>
+    <div class="alert alert-warning">@Model.NameError @L["Bom.MaterialNameBlank"]</div>
 }
 
 <div class="card">
@@ -34,19 +34,19 @@
            Đổi số dòng → gửi ngay; ô tìm kiếm → Enter để tìm. *@
         <form method="get" asp-action="Index" class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div class="d-flex align-items-center gap-2">
-                <label for="pageSize" class="mb-0">Hiển thị</label>
+                <label for="pageSize" class="mb-0">@L["Common.Show"]</label>
                 <select id="pageSize" name="pageSize" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
                     @foreach (var n in pageSizes)
                     {
                         <option value="@n" selected="@(n == q.PageSize)">@n</option>
                     }
                 </select>
-                <span>dòng</span>
+                <span>@L["Common.RowsUnit"]</span>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <label for="search" class="mb-0 text-nowrap">Tìm kiếm:</label>
+                <label for="search" class="mb-0 text-nowrap">@L["Common.SearchLabel"]</label>
                 <input type="search" id="search" name="search" value="@q.Search" class="form-control form-control-sm"
-                       style="width: 260px; max-width: 60vw" placeholder="ItemNo, DWGNo, Material Item..." />
+                       style="width: 260px; max-width: 60vw" placeholder="@L["Bom.SearchPlaceholder"]" />
             </div>
             @if (!string.IsNullOrEmpty(q.SortBy))
             {
@@ -61,15 +61,15 @@
                     <tr>
                         <th class="text-center" style="width: 40px">
                             <input type="checkbox" id="checkAll" class="form-check-input" autocomplete="off"
-                                   title="Chọn tất cả trên trang này" aria-label="Chọn tất cả trên trang này" />
+                                   title="@L["Bom.SelectAllOnPage"]" aria-label="@L["Bom.SelectAllOnPage"]" />
                         </th>
-                        <th>@Html.SortHeader(state, "ItemNo", "itemNo")</th>
-                        <th>@Html.SortHeader(state, "DWGNo", "dwgNo")</th>
-                        <th>@Html.SortHeader(state, "Material Item", "materialNo")</th>
+                        <th>@Html.SortHeader(state, L["Bom.ColItemNo"].Value, "itemNo")</th>
+                        <th>@Html.SortHeader(state, L["Bom.ColDwgNo"].Value, "dwgNo")</th>
+                        <th>@Html.SortHeader(state, L["Field.MaterialItem"].Value, "materialNo")</th>
                         @* Tên lấy từ store giá (không có trong DB) nên không sắp xếp / tìm kiếm theo cột này. *@
-                        <th>Material Name</th>
-                        <th class="num">@Html.SortHeader(state, "Khối lượng phôi", "weight")</th>
-                        <th class="num">@Html.SortHeader(state, "BOM", "bom")</th>
+                        <th>@L["Field.MaterialName"]</th>
+                        <th class="num">@Html.SortHeader(state, L["Field.BlankWeight"].Value, "weight")</th>
+                        <th class="num">@Html.SortHeader(state, L["Field.Bom"].Value, "bom")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -79,11 +79,11 @@
                             <td colspan="7" class="text-center text-muted py-4">
                                 @if (string.IsNullOrWhiteSpace(q.Search))
                                 {
-                                    <text>Không có dữ liệu.</text>
+                                    @L["Common.NoDataDot"]
                                 }
                                 else
                                 {
-                                    <text>Không tìm thấy dòng nào phù hợp.</text>
+                                    @L["Common.NoMatch"]
                                 }
                             </td>
                         </tr>
@@ -93,9 +93,9 @@
                         <tr>
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input row-check" autocomplete="off"
-                                       data-item-id="@r.ItemId" aria-label="Chọn @r.ItemNo / @r.MaterialNo" />
+                                       data-item-id="@r.ItemId" aria-label="@L["Bom.SelectRow", r.ItemNo, r.MaterialNo]" />
                             </td>
-                            <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="Xem / sửa vật tư của product">@r.ItemNo</a></td>
+                            <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="@L["Bom.ViewEditMaterials"]">@r.ItemNo</a></td>
                             <td>@r.DwgNo</td>
                             <td>@r.MaterialNo</td>
                             <td>
@@ -105,7 +105,7 @@
                                 }
                                 else if (Model.NameError is null)
                                 {
-                                    <span class="text-muted small" title="SKU này không có trong bảng giá (getPriceProduct); bấm Tính sẽ báo &quot;chưa có giá&quot;.">(không có trong bảng giá)</span>
+                                    <span class="text-muted small" title="@L["Bom.NotInPriceListTitle"]">@L["Bom.NotInPriceList"]</span>
                                 }
                             </td>
                             <td class="num">@Fmt.Num(r.Weight)</td>
@@ -122,6 +122,15 @@
 
 @section Scripts {
     <script>
+        const T = @Json.Serialize(new
+        {
+            noData = L["Bom.NoDataToCalc"].Value,
+            noneSelected = L["Bom.NoneSelected"].Value,
+            selected = L["Bom.SelectedItemsRows"].Value,
+            selectAtLeastOne = L["Bom.SelectAtLeastOne"].Value,
+            calculating = L["Bom.Calculating"].Value,
+        });
+
         // Bấm dấu x trong ô tìm kiếm khi danh sách đang được lọc → tải lại danh sách không lọc.
         document.getElementById('search').addEventListener('search', function () {
             if (this.value === '' && this.defaultValue !== '') this.form.submit();
@@ -144,8 +153,8 @@
             }
             function refresh() {
                 var n = checkedRows().length;
-                info.textContent = rows.length === 0 ? 'Không có dữ liệu để tính'
-                    : n ? 'Đã chọn ' + selectedItemIds().length + ' item (' + n + ' dòng)' : 'Chưa chọn dòng nào';
+                info.textContent = rows.length === 0 ? T.noData
+                    : n ? formatText(T.selected, selectedItemIds().length, n) : T.noneSelected;
                 btn.disabled = n === 0;
                 all.checked = rows.length > 0 && n === rows.length;
                 all.indeterminate = n > 0 && n < rows.length;
@@ -169,7 +178,7 @@
                 var ids = selectedItemIds();
                 if (ids.length === 0) {
                     e.preventDefault();
-                    alert('Vui lòng chọn ít nhất 1 dòng.');
+                    alert(T.selectAtLeastOne);
                     return;
                 }
                 ids.forEach(function (id) {
@@ -179,7 +188,7 @@
                 });
                 // Đang tính: loading toàn màn hình, khóa nút tránh gửi 2 lần (form vẫn được gửi).
                 btn.disabled = true;
-                PageLoading.show('Đang tính báo giá ' + ids.length + ' item...');
+                PageLoading.show(formatText(T.calculating, ids.length));
             });
 
             // Quay lại trang bằng nút Back (bfcache) có thể còn tick cũ → bỏ hết cho đúng quy tắc "không giữ".
