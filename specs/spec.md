@@ -145,6 +145,7 @@ Menu sidebar:
 | MASTER DATA | Products | `bi-box-seam` | `/Items` |
 | MASTER DATA | Stations | `bi-diagram-3` | `/Stations` |
 | MASTER DATA | Price Product | `bi-tags` | `/PriceProducts` |
+| MASTER DATA | Cấu hình | `bi-gear` | `/SystemConfig` |
 
 Thành phần dùng chung:
 
@@ -289,7 +290,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn tổng đến hàng đơn vị (xem quy tắc làm tròn bên dưới). `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
   - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó trống → item không được lưu, các item khác vẫn tính; thông báo liệt kê item và lý do.
   - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
-- **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **1.916 VND/phút** (hằng số `BomService.LaborRatePerMinute`), làm tròn đến hàng đơn vị. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
+- **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **giá nhân công** (VND/phút, `system_config.labor_rate` có hiệu lực lúc bấm Tính — ban đầu 1,916, sửa ở trang Cấu hình 5.10), làm tròn đến hàng đơn vị. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
 - **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × `station.station_cost` (VND / phút), làm tròn tổng đến hàng đơn vị. Trạm có `time > 0` mà chưa có giá (`station_cost` NULL, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
 - **Quy tắc làm tròn** 3 chi phí trên: làm tròn **tổng** đến hàng đơn vị VND như `ROUND(x, 0)` của Excel, `.5` làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921). Làm tròn trước khi lưu `results_cost` (hàm `BomService.RoundVnd`).
 - Thành công → thông báo "Đã tính và lưu N item." (có item không lưu được thì thêm "Chưa lưu (thiếu chi phí, vẫn ở trang BOM): …") và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` của các item đã lưu (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
@@ -306,13 +307,15 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 - Dòng 1 tiêu đề, dòng 2 số item / thời điểm tính / người tính / thời điểm xuất; dòng 4–5 header 2 dòng như trên web; dữ liệu từ dòng 6.
 - Số ghi dạng **số** (tính toán được trong Excel): tiền `#,##0`, giá trạm `#,##0.00`, % dạng `0.00%`; viền mỏng; cố định header + cột Item khi cuộn. Không tô màu.
 - Không có item hợp lệ → về Lịch sử tính kèm lỗi.
-- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item) · `Item説明` (để trống, sau bổ sung tên) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **26,266** × **1.05**, 2) (= Excel `=ROUND(E/$H$1*1.05,2)`, cộng thêm 5%), định dạng kế toán `$`. Tỉ giá tạm cố định trong code (`BomService.UsdExchangeRate`), sau chuyển vào DB. Có AutoFilter, cố định dòng header.
+- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item) · `Item説明` (để trống, sau bổ sung tên) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **tỉ giá** × (1 + **% cộng thêm** / 100), 2) (ban đầu 26,266 và 5% = Excel `=ROUND(E/$H$1*1.05,2)`), định dạng kế toán `$`. Tỉ giá và % cộng thêm lấy từ `system_config` **lúc tính** của từng item (5.10). Có AutoFilter, cố định dòng header.
 
-**2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Tỉ giá** — cùng cột Item / Item Name / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `BomResultViewModel.UsdOf` cho web và Excel.
+**2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Tỉ giá** — cùng cột Item / Item Name / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `PricingConfig.UsdOf` cho web và Excel.
+
+**Cấu hình lúc tính:** giá nhân công ("Đơn giá …/phút"), tỉ giá và "+…%" trên trang kết quả / Excel là giá trị `system_config` có hiệu lực tại `results_cost.create_at` của từng item (5.10), nên đổi cấu hình sau đó không làm đổi báo giá cũ. Xem cùng lúc các item tính trước / sau một lần đổi cấu hình → ô header ghi các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "1 USD = 26,266 / 26,500 VND", "+5% / +6%"), rê chuột thấy ghi chú; giá từng dòng vẫn tính theo cấu hình riêng của item.
 
 > 3 chi phí là số **đã lưu lúc tính** (cố định), còn thời gian từng trạm (`wo_config`) và `station_cost` trên header là dữ liệu **hiện tại**. Import lại năng lực / đổi giá trạm sau khi tính → cột Metal / Total có thể không còn khớp với chi phí đã lưu. Muốn cố định hẳn: thêm bảng chi tiết lưu thời gian và giá trạm lúc tính (xem 11). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
 
-Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (`BomService.LaborRatePerMinute`); `station_cost` (2 số lẻ, trống nếu chưa có giá) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
+Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (giá nhân công lúc tính, xem trên); `station_cost` (2 số lẻ, trống nếu chưa có giá) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
 
 | Cột | Dữ liệu |
 |---|---|
@@ -321,7 +324,7 @@ Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột
 | Giá gốc — Đơn giá sản xuất tại ADV(VND) (1PCS) | ROUND(NVL + nhân công + công đoạn, -2) — làm tròn trăm đồng, giống Excel `=ROUND(SUM($K:$M),-2)`; phía trên tiêu đề ghi "Giá gốc". Thiếu một trong 3 chi phí → để trống |
 | Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | **Làm tròn theo trăm đồng** như `ROUND(x, -2)` của Excel (271,350 → 271,400): mỗi cột = ROUND(Giá gốc đã làm tròn × %, -2), giống Excel `=ROUND($I$8*$F2718,-2)`. Vd. N36691302: tổng 176,153 → Giá gốc 176,200 → 1PCS 176,200 → 97,5% 171,800 → 95% 167,400. Mặc định 100% / 97,50% / 97,50% / 95,00% / 95,00%, % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu). Số cột và % khai báo ở `BomResultViewModel.PriceTiers` |
 | Chi phí NVL (VND) | `results_cost.material_cost` (Σ giá × BOM, xem 5.6) |
-| Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × 1.916, xem 5.6) |
+| Chi phí nhân công (VND) | `results_cost.labor_cost` (Total × giá nhân công lúc tính, xem 5.6) |
 | Chi phí công đoạn (VND) | `results_cost.process_cost` (Σ time × giá công đoạn trạm, xem 5.6) |
 | Phân loại | Để trống — công thức bổ sung sau |
 | Metal002 … Metal024 | Mỗi trạm trong bảng `station` (sắp theo `station_code`, kể cả trạm đang ngưng) là một cột: `wo_config.time` (phút) của item tại trạm; không có cấu hình → `0` |
@@ -348,6 +351,22 @@ Tra cứu các item **đã tính** (`results_cost` JOIN `item`), chỉ xem. Mỗ
 - **Xem nhiều item**: tick dòng (ô chọn tất cả cho trang hiện tại, trạng thái lửng khi chọn một phần) → nút **Xem kết quả** mở `/Bom/Result?itemIds=…`, nút **Xuất Excel** tải file Excel các item đã chọn (`/Bom/Export`, xem 5.7). Chặn khi chưa chọn dòng nào hoặc quá 100 item. Không giữ lựa chọn khi chuyển trang / quay lại.
 - Không có nút sửa / xóa / tính lại (kết quả cố định).
 
+### 5.10. Cấu hình — `/SystemConfig`
+
+Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.md`):
+
+| Cấu hình (`config_key`) | Ban đầu | Dùng ở | Ràng buộc |
+|---|---|---|---|
+| Giá nhân công, VND/phút (`labor_rate`) | 1,916 | Nút Tính: Chi phí nhân công = Total × giá (5.6); header "Đơn giá …/phút" (5.7) | > 0 |
+| Tỉ giá, VND/USD (`usd_rate`) | 26,266 | Cột USD tab / sheet "Tỉ giá", dòng "1 USD = … VND" (5.7) | > 0 |
+| Cộng thêm khi quy đổi USD, % (`usd_markup`) | 5 | USD = ROUND(VND / tỉ giá × (1 + % / 100), 2); header "+…%" (5.7) | 0 – 100 |
+
+- Form 3 ô số, bắt buộc; sai / trống → báo lỗi tiếng Việt dưới ô (cả phía trình duyệt lẫn server), không ghi gì. Lưu: chỉ ghi **giá trị có thay đổi** → "Đã cập nhật N giá trị, áp dụng cho các lần Tính từ bây giờ."; không đổi gì → "Không có thay đổi." (Post / Redirect / Get).
+- **Không sửa / xóa dòng:** mỗi lần đổi thêm 1 dòng mới (cùng thời điểm, người sửa = người dùng hiện tại, tạm `admin`). Giá trị hiện hành = dòng mới nhất của mỗi key. Kết quả tính dùng giá trị có hiệu lực **lúc tính** (dòng mới nhất có `create_at` ≤ `results_cost.create_at`; kết quả tính trước khi có bảng → giá trị ban đầu), nên báo giá cũ xem lại / xuất Excel lại vẫn ra đúng số đã gửi.
+- Bảng **Lịch sử thay đổi** bên dưới form: Thời điểm (giờ VN), Cấu hình, Giá trị, Người sửa — mới nhất trên cùng.
+- Tỉ lệ đơn giá theo Lot (100 / 97.5 / 97.5 / 95 / 95 %) **chưa** đưa vào cấu hình, vẫn khai báo ở `BomResultViewModel.PriceTiers`.
+- Chưa có đăng nhập nên ai mở được app cũng sửa được (như trang Stations).
+
 ## 6. Quy tắc nghiệp vụ
 
 ### 6.1. Ràng buộc dữ liệu
@@ -357,6 +376,7 @@ Tra cứu các item **đã tính** (`results_cost` JOIN `item`), chỉ xem. Mỗ
 | `item` | `Item_no` bắt buộc, ≤ 50 ký tự, **duy nhất**; `dwg_no` ≤ 50; `description` ≤ 255 |
 | `material_item` | Item phải tồn tại; `material_no` bắt buộc, ≤ 50 ký tự; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` để trống được, hoặc là số ≥ 0, tối đa 6 chữ số thập phân, ≤ 999999999999.999999 |
 | `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); `create_by` = người tính (tạm thời `admin`) |
+| `system_config` | Chỉ ghi qua trang Cấu hình (5.10): thêm dòng, không sửa / xóa; `labor_rate`, `usd_rate` > 0; `usd_markup` 0 – 100 (%); giá trị làm tròn 6 chữ số thập phân |
 | `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
 | `wo_config` | Item và station phải tồn tại; `time` > 0 và ≤ 999999.9999 (phút, tối đa 4 chữ số thập phân); cặp (`item_id`, `station_id`) **duy nhất**; không thêm công đoạn mới vào trạm đang ngưng. Công đoạn sẵn có ở trạm đang ngưng vẫn sửa Time / xóa được và vẫn tính vào Số trạm / Tổng thời gian |
 
@@ -457,6 +477,8 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | GET | `/Bom/Export?itemIds=1&itemIds=2` | Tải bảng kết quả ra Excel `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx` |
 | GET | `/PriceProducts` | Tra cứu bảng giá (query: `search`, `currency`, `page`, `pageSize`, `sortBy`, `sortDir`) |
 | GET | `/History` | Lịch sử tính (query: `search`, `from`, `to` (yyyy-MM-dd, giờ VN), `page`, `pageSize`, `sortBy`, `sortDir`) |
+| GET | `/SystemConfig` | Trang Cấu hình: giá trị hiện hành + lịch sử thay đổi |
+| POST | `/SystemConfig` | Lưu cấu hình (form: `Form.LaborRate`, `Form.UsdRate`, `Form.UsdMarkupPercent`) — chỉ thêm dòng cho giá trị có đổi |
 
 Các action Create / Edit / ToggleActive / Delete của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
 
@@ -507,7 +529,7 @@ Các action Create / Edit / ToggleActive / Delete của Stations, Delete của I
 ```csharp
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
-// Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard, Bom (AddScoped)
+// Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard, Bom, PriceProduct, History, CurrentUser, SystemConfig (AddScoped)
 builder.Services.AddControllersWithViews(o =>
 {
     // Thông báo lỗi binding (giá trị không phải số...) bằng tiếng Việt qua o.ModelBindingMessageProvider
@@ -531,6 +553,7 @@ app.Run();
 ## 9. Database
 
 - Tạo bảng và dữ liệu trạm ban đầu: chạy [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) (chạy lại nhiều lần an toàn).
+- **Chạy script trước khi deploy bản có trang Cấu hình**: trang kết quả, Xuất Excel, nút Tính và trang Cấu hình đều đọc bảng `system_config` (thiếu bảng → lỗi; thiếu key → báo "Chưa có cấu hình …").
 - Không dùng EF migrations; thay đổi cấu trúc bảng được ghi thêm vào script này.
 
 ## 10. Chạy & triển khai

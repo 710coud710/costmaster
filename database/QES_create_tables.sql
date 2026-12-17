@@ -87,6 +87,32 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_results_cost_create_at
     CREATE INDEX IX_results_cost_create_at ON dbo.results_cost (create_at);
 GO
 
+-- Cấu hình tính giá: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (trang Cấu hình).
+-- Không sửa / xóa dòng: mỗi lần đổi giá trị thêm 1 dòng mới. Giá trị hiện hành = dòng mới nhất của config_key;
+-- kết quả tính dùng dòng mới nhất có create_at <= results_cost.create_at (giá trị lúc tính).
+IF OBJECT_ID('dbo.system_config') IS NULL
+CREATE TABLE dbo.system_config (
+    Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_system_config PRIMARY KEY,
+    config_key   NVARCHAR(50)  NOT NULL,   -- labor_rate | usd_rate | usd_markup
+    config_value DECIMAL(18,6) NOT NULL,
+    create_at    DATETIME      NOT NULL CONSTRAINT DF_system_config_create_at DEFAULT GETUTCDATE(), -- bắt đầu áp dụng (UTC)
+    create_by    NVARCHAR(100) NOT NULL CONSTRAINT DF_system_config_create_by DEFAULT N'admin'
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_system_config_key_create_at' AND object_id = OBJECT_ID('dbo.system_config'))
+    CREATE INDEX IX_system_config_key_create_at ON dbo.system_config (config_key, create_at);
+GO
+-- Giá trị ban đầu (đang dùng trước khi có bảng này). Chỉ thêm key chưa có → chạy lại script không ghi thêm.
+INSERT INTO dbo.system_config (config_key, config_value)
+SELECT v.config_key, v.config_value
+FROM (VALUES
+    (N'labor_rate', 1916),    -- giá nhân công (VND / phút)
+    (N'usd_rate',   26266),   -- tỉ giá (VND / 1 USD)
+    (N'usd_markup', 5)        -- % cộng thêm khi quy đổi USD: USD = ROUND(VND / usd_rate × (1 + 5/100), 2)
+) AS v (config_key, config_value)
+WHERE NOT EXISTS (SELECT 1 FROM dbo.system_config c WHERE c.config_key = v.config_key);
+GO
+
 -- Nâng cấp DB cũ: material_item.weight DECIMAL(18,4) -> DECIMAL(18,6)
 IF EXISTS (SELECT 1 FROM sys.columns
            WHERE object_id = OBJECT_ID('dbo.material_item') AND name = 'weight' AND scale <> 6)

@@ -1,10 +1,17 @@
 ﻿@model costmaster.ViewModels.Bom.BomResultViewModel
+@using costmaster.ViewModels.Bom
 @{
     ViewData["Title"] = "Kết quả tính";
     // Mở từ Lịch sử có thể gồm item tính ở nhiều lần khác nhau → hiện khoảng thời gian.
     var first = Fmt.Time(Model.Rows.Min(r => r.CalculatedAt));
     var last = Fmt.Time(Model.Rows.Max(r => r.CalculatedAt));
     var users = string.Join(", ", Model.Rows.Select(r => r.CalculatedBy).Distinct());
+    // Giá trị cấu hình lúc tính của các item đang xem; khác nhau → liệt kê "a / b" (BomResultViewModel.ConfigText).
+    var laborRates = BomResultViewModel.ConfigText(Model.Rows, c => c.LaborRate, v => Fmt.Money(v));
+    var usdRates = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdRate, v => Fmt.Money(v));
+    var usdMarkups = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdMarkupPercent, v => $"+{Fmt.Num(v)}%");
+    var mixedTitle = BomResultViewModel.MixedConfig(Model.Rows)
+        ? "Các item được tính với cấu hình khác nhau; mỗi dòng dùng cấu hình lúc tính." : null;
 }
 
 <div class="page-header">
@@ -35,7 +42,7 @@
     <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-rate" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#pane-rate"
                 aria-controls="pane-rate" aria-selected="false">
-            <i class="bi bi-currency-exchange"></i> Tỉ giá
+            <i class="bi bi-currency-exchange"></i> Giá bán kinh doanh
         </button>
     </li>
 </ul>
@@ -56,7 +63,7 @@
                             <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
                         }
                         <th></th>
-                        <th class="price-pct">Đơn giá<br />@Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute)/phút</th>
+                        <th class="price-pct" title="@mixedTitle">Đơn giá<br />@laborRates/phút</th>
                         <th></th>
                         @foreach (var s in Model.Stations)
                         {
@@ -112,19 +119,19 @@
         @* <div class="text-muted small mt-2">
             Cột Metal: thời gian (phút) của item tại từng trạm theo cấu hình công đoạn, không đi qua trạm → 0. Total = tổng các trạm (phút).
             Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
-            Chi phí nhân công = Total (phút) × @Fmt.Money(costmaster.Services.BomService.LaborRatePerMinute) VND/phút.
+            Chi phí nhân công = Total (phút) × giá nhân công (VND/phút) lúc tính.
             Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
             Giá gốc = (Chi phí NVL + nhân công + công đoạn) làm tròn trăm đồng; các cột đơn giá = Giá gốc × % ghi trên tiêu đề, làm tròn trăm đồng; thiếu một chi phí → để trống.
             Phân loại để trống cho đến khi có công thức tính.
         </div> *@
     </div>
 
-    @* ---------- Tỉ giá: mỗi item × mỗi mức Lot một dòng, USD = ROUND(VND / tỉ giá × 1.05, 2) ---------- *@
+    @* ---------- Tỉ giá: mỗi item × mỗi mức Lot một dòng, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) ---------- *@
     <div class="tab-pane fade card-body" id="pane-rate" role="tabpanel" aria-labelledby="tab-rate">
-        @* Tỉ giá đang dùng để quy đổi, đặt ngay trên bảng để dễ quan sát. *@
-        <div class="rate-info mb-2">
+        @* Tỉ giá lúc tính dùng để quy đổi, đặt ngay trên bảng để dễ quan sát. *@
+        <div class="rate-info mb-2" title="@mixedTitle">
             <span class="text-muted">Tỉ giá:</span>
-            <span class="fw-bold">1 USD = @Fmt.Money(costmaster.Services.BomService.UsdExchangeRate) VND</span>
+            <span class="fw-bold">1 USD = @usdRates VND</span>
         </div>
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table rate-table">
@@ -135,9 +142,7 @@
                         <th></th>
                         <th></th>
                         <th></th>
-                        <th class="price-pct">
-                            +@Fmt.Num((costmaster.Services.BomService.UsdMarkup - 1m) * 100m)%
-                        </th>
+                        <th class="price-pct" title="@mixedTitle">@usdMarkups</th>
                     </tr>
                     <tr>
                         <th class="sticky-col" title="Item">Item</th>
@@ -155,7 +160,7 @@
                         foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
                         {
                             var vnd = tier.PriceOf(basePrice);
-                            var usd = costmaster.ViewModels.Bom.BomResultViewModel.UsdOf(vnd);
+                            var usd = r.Config.UsdOf(vnd);
                             <tr class="@(firstTier ? "item-start" : "")">
                                 <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                                 <td></td>

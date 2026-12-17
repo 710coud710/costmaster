@@ -21,6 +21,7 @@ builder.Services.AddScoped<IBomService, BomService>();
 builder.Services.AddScoped<IPriceProductService, PriceProductService>();
 builder.Services.AddScoped<IHistoryService, HistoryService>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+builder.Services.AddScoped<ISystemConfigService, SystemConfigService>();
 
 builder.Services.AddControllersWithViews(o =>
 {

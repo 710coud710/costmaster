@@ -1,4 +1,5 @@
 using costmaster.DTOs.Bom;
+using costmaster.DTOs.Config;
 
 namespace costmaster.ViewModels.Bom;
 
@@ -16,13 +17,15 @@ public class BomResultViewModel
         costSum is { } s ? PriceTier.RoundHundred(s) : null;
 
     /// <summary>
-    /// Quy đổi đơn giá sang USD (tab / sheet "Tỉ giá"): ROUND(VND / <see cref="Services.BomService.UsdExchangeRate"/>
-    /// × <see cref="Services.BomService.UsdMarkup"/>, 2), như Excel =ROUND(E/$H$1*1.05,2). VND trống → trống.
+    /// Giá trị cấu hình cho header (đơn giá nhân công, tỉ giá, % USD) của các item đang xem. Mở từ Lịch sử có thể gồm item
+    /// tính trước / sau một lần đổi cấu hình → liệt kê các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "26,266 / 26,500").
+    /// Giá từng dòng vẫn tính theo cấu hình riêng của item (<see cref="BomResultRowDto.Config"/>).
     /// </summary>
-    public static decimal? UsdOf(decimal? vnd) =>
-        vnd is { } v
-            ? Math.Round(v / Services.BomService.UsdExchangeRate * Services.BomService.UsdMarkup, 2, MidpointRounding.AwayFromZero)
-            : null;
+    public static string ConfigText(IEnumerable<BomResultRowDto> rows, Func<PricingConfig, decimal> value, Func<decimal, string> format) =>
+        string.Join(" / ", rows.OrderBy(r => r.CalculatedAt).Select(r => value(r.Config)).Distinct().Select(format));
+
+    /// <summary>Các item đang xem được tính với cấu hình khác nhau (header ghi nhiều giá trị).</summary>
+    public static bool MixedConfig(IEnumerable<BomResultRowDto> rows) => rows.Select(r => r.Config).Distinct().Count() > 1;
 
     /// <summary>
     /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).

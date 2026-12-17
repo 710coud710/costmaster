@@ -2,7 +2,7 @@
 
 ## 1. Tổng quan
 
-Database gồm 5 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)**, **cấu hình công đoạn / thời gian sản xuất (wo_config)** và **kết quả tính chi phí (results_cost)**.
+Database gồm 6 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)**, **cấu hình công đoạn / thời gian sản xuất (wo_config)**, **kết quả tính chi phí (results_cost)** và **cấu hình tính giá (system_config)**.
 
 | Bảng | Mô tả |
 |---|---|
@@ -11,6 +11,7 @@ Database gồm 5 bảng, quản lý **sản phẩm (item)**, **vật tư cấu t
 | `station` | Danh mục trạm / công đoạn sản xuất |
 | `wo_config` | Cấu hình thời gian gia công của một item tại một station |
 | `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item chỉ tính 1 lần, kết quả cố định |
+| `system_config` | Cấu hình tính giá (giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD), lưu cả lịch sử thay đổi |
 
 ## 2. Sơ đồ quan hệ (ERD)
 
@@ -69,7 +70,17 @@ erDiagram
         datetime create_at
         nvarchar create_by
     }
+
+    system_config {
+        int Id PK
+        nvarchar config_key
+        decimal config_value
+        datetime create_at
+        nvarchar create_by
+    }
 ```
+
+> `system_config` không có quan hệ qua cột ID: kết quả tính tra giá trị cấu hình **theo thời điểm** (`system_config.create_at` ≤ `results_cost.create_at`), xem 3.6.
 
 ## 3. Chi tiết các bảng
 
@@ -143,6 +154,22 @@ erDiagram
 > **Đánh dấu "đã tính" không dùng cột trong `item`:** trang BOM ẩn item đã tính bằng `NOT EXISTS (SELECT 1 FROM results_cost WHERE item_id = …)`, dùng unique index `UQ_results_cost_item` (index seek cho mỗi dòng). Cách này nhanh tương đương một cột cờ trong `item` kể cả khi dữ liệu lớn, mà không phải ghi 2 nơi và không lo cờ lệch với dữ liệu thật.
 >
 > Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`.
+
+### 3.6. `system_config` — Cấu hình tính giá
+
+| Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
+|---|---|---|---|---|
+| `Id` | INT IDENTITY | PK | Không | Khóa chính |
+| `config_key` | NVARCHAR(50) | INDEX (`config_key`, `create_at`) | Không | Tên cấu hình: `labor_rate` (giá nhân công, VND / phút), `usd_rate` (tỉ giá, VND / 1 USD), `usd_markup` (% cộng thêm khi quy đổi USD) |
+| `config_value` | DECIMAL(18,6) | | Không | Giá trị. `labor_rate`, `usd_rate` > 0; `usd_markup` 0 – 100 |
+| `create_at` | DATETIME | | Không | Thời điểm bắt đầu áp dụng (UTC) |
+| `create_by` | NVARCHAR(100) | | Không | Người sửa, mặc định `'admin'` (chưa có đăng nhập) |
+
+> **Không sửa / xóa dòng:** mỗi lần đổi giá trị trên trang Cấu hình (`spec.md` mục 5.10) thêm 1 dòng mới, chỉ cho key có thay đổi. Giá trị **hiện hành** = dòng mới nhất của mỗi `config_key` (cùng `create_at` thì `Id` lớn hơn).
+>
+> **Giá trị lúc tính:** một kết quả trong `results_cost` dùng dòng mới nhất có `create_at` ≤ `results_cost.create_at`; kết quả tính trước dòng đầu tiên (trước khi có bảng) dùng dòng đầu tiên (giá trị ban đầu). Nhờ đó đổi cấu hình không làm đổi báo giá cũ, và không cần thêm cột vào `results_cost`.
+>
+> Script tạo bảng kèm 3 dòng ban đầu: `labor_rate` = 1916, `usd_rate` = 26266, `usd_markup` = 5 (chỉ thêm key chưa có, chạy lại không ghi thêm).
 
 ## 4. Quan hệ giữa các bảng (logic, không có ràng buộc FK)
 

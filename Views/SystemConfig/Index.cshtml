@@ -1,0 +1,77 @@
+@model costmaster.ViewModels.SystemConfig.SystemConfigIndexViewModel
+@using costmaster.DTOs.Config
+@{
+    ViewData["Title"] = "Cấu hình";
+    // Tiền (giá nhân công, tỉ giá) có phân cách hàng nghìn; % hiện dạng số.
+    string Value(string key, decimal v) => key == PricingConfig.UsdMarkupKey ? $"{Fmt.Num(v)}%" : Fmt.Money(v);
+}
+
+<div class="page-header">
+    <h1>Cấu hình</h1>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form asp-action="Index" method="post">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2"></div>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label asp-for="Form.LaborRate" class="form-label"></label> <span class="text-danger">*</span>
+                    @* Không đặt min / max HTML: jQuery Validate sẽ báo tiếng Anh; giới hạn lấy từ [Range] (tiếng Việt). *@
+                    <input asp-for="Form.LaborRate" type="number" step="any" class="form-control" />
+                    <span asp-validation-for="Form.LaborRate" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Form.UsdRate" class="form-label"></label> <span class="text-danger">*</span>
+                    <input asp-for="Form.UsdRate" type="number" step="any" class="form-control" />
+                    <span asp-validation-for="Form.UsdRate" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Form.UsdMarkupPercent" class="form-label"></label> <span class="text-danger">*</span>
+                    <input asp-for="Form.UsdMarkupPercent" type="number" step="any" class="form-control" />
+                    <span asp-validation-for="Form.UsdMarkupPercent" class="text-danger small"></span>
+                </div>
+            </div>
+            <div class="text-muted small mt-3">
+                USD = ROUND(VND / tỉ giá × (1 + % cộng thêm / 100), 2).
+                Thay đổi chỉ áp dụng cho các lần Tính sau; kết quả đã tính giữ giá trị lúc tính.
+            </div>
+            <div class="mt-3">
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Lưu</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <h2 class="h6 mb-3">Lịch sử thay đổi</h2>
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle mb-0 w-auto">
+                <thead>
+                    <tr>
+                        <th>Thời điểm</th>
+                        <th>Cấu hình</th>
+                        <th class="num">Giá trị</th>
+                        <th>Người sửa</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Changes)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@Fmt.Time(c.CreateAt)</td>
+                            <td class="text-nowrap">@PricingConfig.NameOf(c.Key)</td>
+                            <td class="num">@Value(c.Key, c.Value)</td>
+                            <td>@c.CreateBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

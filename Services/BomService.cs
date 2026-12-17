@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace costmaster.Services;
 
 /// <summary>Trang Chi tiết BOM (material_item JOIN item) và tính / lưu kết quả vào results_cost.</summary>
-public class BomService(AppDbContext db, IPriceProductService priceProducts, ICurrentUser currentUser) : IBomService
+public class BomService(AppDbContext db, IPriceProductService priceProducts, ICurrentUser currentUser,
+    ISystemConfigService configs) : IBomService
 {
     public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
     {
@@ -87,18 +88,21 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         var stations = await db.Stations.AsNoTracking()
             .ToDictionaryAsync(s => s.Id, s => (s.StationCode, s.StationCost));
 
+        // Cùng một thời điểm / người tính cho cả lượt bấm Tính.
+        var now = DateTime.UtcNow;
+        var user = currentUser.Name;
+        // Cấu hình (giá nhân công...) có hiệu lực tại thời điểm tính; trang kết quả tra lại đúng bộ giá trị này theo create_at.
+        var config = (await configs.LoadAsync()).At(now);
+
         // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
         var prices = await LoadPricesAsync();
         var itemNo = items.ToDictionary(i => i.Id, i => i.ItemNo);
         var warnings = new List<string>();
         var saved = new List<int>();
-        // Cùng một thời điểm / người tính cho cả lượt bấm Tính.
-        var now = DateTime.UtcNow;
-        var user = currentUser.Name;
 
         foreach (var id in ids)
         {
-            var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, out var problems);
+            var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, config.LaborRate, out var problems);
             // Thiếu chi phí → không lưu, item vẫn ở trang BOM để tính sau khi bổ sung giá / thời gian.
             if (problems.Count > 0)
             {
@@ -139,27 +143,20 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         }
     }
 
-    /// <summary>Giá nhân công (VND / phút).</summary>
-    public const decimal LaborRatePerMinute = 1916m;
-
-    /// <summary>Tỉ giá VND/USD cố định để quy đổi đơn giá sang USD (sheet "Tỉ giá" khi xuất Excel). Sau này chuyển vào DB.</summary>
-    public const decimal UsdExchangeRate = 26266m;
-
-    /// <summary>Hệ số cộng thêm khi quy đổi USD (+5%): USD = ROUND(VND / <see cref="UsdExchangeRate"/> × 1.05, 2).</summary>
-    public const decimal UsdMarkup = 1.05m;
-
     /// <summary>
     /// Chi phí của một item.
     /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,
     ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
-    /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <see cref="LaborRatePerMinute"/>.
+    /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <paramref name="laborRate"/>
+    ///   (giá nhân công VND / phút, system_config.labor_rate lúc tính).
     /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
     /// </summary>
     private static (decimal? Material, decimal? Labor, decimal? Process) Compute(
         List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
-        List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, out List<string> problems)
+        List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, decimal laborRate,
+        out List<string> problems)
     {
         var materialProblems = new List<string>();
         decimal total = 0;
@@ -195,7 +192,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         }
         else
         {
-            labor = RoundVnd(totalMinutes * LaborRatePerMinute);
+            labor = RoundVnd(totalMinutes * laborRate);
 
             var noCost = times.Where(t => t.Time > 0 && stations.GetValueOrDefault(t.StationId).Cost is null)
                 .Select(t => stations.TryGetValue(t.StationId, out var s) ? s.Code : $"trạm id {t.StationId}")
@@ -239,6 +236,9 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
                 .ToListAsync())
             .ToLookup(w => w.ItemId);
 
+        // Mỗi item hiện theo cấu hình (giá nhân công, tỉ giá, % USD) có hiệu lực lúc tính.
+        var configHistory = await configs.LoadAsync();
+
         var byItem = results.ToDictionary(r => r.ItemId);
         var rows = ids.Where(byItem.ContainsKey).Select(id =>
         {
@@ -249,6 +249,7 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
                 MaterialCost = r.MaterialCost, LaborCost = r.LaborCost, ProcessCost = r.ProcessCost,
                 CalculatedAt = r.CreateAt,
                 CalculatedBy = r.CreateBy,
+                Config = configHistory.At(r.CreateAt),
                 Times = times[id].ToDictionary(w => w.StationId, w => w.Time),
             };
         }).ToList();

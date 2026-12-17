@@ -56,7 +56,9 @@ public static class BomExcelExporter
             c.Value = tiers[i].Percent / 100m;
             c.Style.NumberFormat.Format = "0.00%";
         }
-        ws.Cell(top, colCost + 1).Value = $"Đơn giá\n{Fmt.Money(BomService.LaborRatePerMinute)}/phút";
+        // Giá nhân công lúc tính; item tính với cấu hình khác nhau → "a / b" như trang kết quả.
+        ws.Cell(top, colCost + 1).Value =
+            $"Đơn giá\n{BomResultViewModel.ConfigText(data.Rows, c => c.LaborRate, v => Fmt.Money(v))}/phút";
         for (var i = 0; i < stations.Count; i++)
         {
             var c = ws.Cell(top, colStation + i);
@@ -125,8 +127,8 @@ public static class BomExcelExporter
 
     /// <summary>
     /// Sheet "Tỉ giá": mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item No = Item, Item No説明 (để trống, sau bổ sung tên),
-    /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / <see cref="BomService.UsdExchangeRate"/> × <see cref="BomService.UsdMarkup"/>, 2)
-    /// (= công thức Excel =ROUND(E/$H$1*1.05,2)).
+    /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) theo cấu hình lúc tính của item
+    /// (<see cref="DTOs.Config.PricingConfig.UsdOf"/>, = công thức Excel =ROUND(E/$H$1*1.05,2) với 26,266 và +5%).
     /// </summary>
     private static void AddExchangeSheet(XLWorkbook wb, BomResultDto data)
     {
@@ -149,7 +151,7 @@ public static class BomExcelExporter
                 var vnd = tier.PriceOf(basePrice);
                 SetMoney(ws.Cell(row, 4), vnd);
                 var usd = ws.Cell(row, 5);
-                if (BomResultViewModel.UsdOf(vnd) is { } u) usd.Value = u;
+                if (r.Config.UsdOf(vnd) is { } u) usd.Value = u;
                 usd.Style.NumberFormat.Format = UsdFormat;
                 row++;
             }

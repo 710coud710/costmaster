@@ -1,4 +1,5 @@
 using costmaster.DTOs.Common;
+using costmaster.DTOs.Config;
 
 namespace costmaster.DTOs.Bom;
 
@@ -48,6 +49,8 @@ public class BomResultRowDto
     public DateTime CalculatedAt { get; set; }
     /// <summary>Người tính (create_by).</summary>
     public string CalculatedBy { get; set; } = null!;
+    /// <summary>Cấu hình (giá nhân công, tỉ giá, % USD) có hiệu lực lúc tính (system_config tại create_at).</summary>
+    public PricingConfig Config { get; set; } = null!;
     /// <summary>station Id → time (phút) trong wo_config. Trạm item không đi qua thì không có khóa (hiển thị 0).</summary>
     public Dictionary<int, decimal> Times { get; set; } = [];
     /// <summary>Σ time các trạm của item (phút).</summary>

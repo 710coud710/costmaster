@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<WoConfig> WoConfigs => Set<WoConfig>();
     public DbSet<ResultCost> ResultCosts => Set<ResultCost>();
+    public DbSet<SystemConfig> SystemConfigs => Set<SystemConfig>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -87,6 +88,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.CreateBy).HasColumnName("create_by").HasMaxLength(100);
             b.HasIndex(x => x.ItemId).IsUnique();
             b.HasIndex(x => x.CreateAt);
+        });
+
+        mb.Entity<SystemConfig>(b =>
+        {
+            b.ToTable("system_config");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.Key).HasColumnName("config_key").HasMaxLength(50).IsRequired();
+            b.Property(x => x.Value).HasColumnName("config_value").HasPrecision(18, 6);
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.CreateBy).HasColumnName("create_by").HasMaxLength(100).IsRequired();
+            b.HasIndex(x => new { x.Key, x.CreateAt });
         });
     }
 

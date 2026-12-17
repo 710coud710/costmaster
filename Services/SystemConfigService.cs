@@ -1,0 +1,51 @@
+using costmaster.Data;
+using costmaster.DTOs.Config;
+using costmaster.Entities;
+using costmaster.Exceptions;
+using costmaster.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace costmaster.Services;
+
+/// <summary>
+/// Cấu hình tính giá (bảng system_config, vài chục dòng). Không sửa / xóa dòng: đổi giá trị = thêm dòng mới,
+/// nhờ đó kết quả đã tính vẫn tra được giá trị lúc tính (<see cref="PricingConfigHistory.At"/>).
+/// </summary>
+public class SystemConfigService(AppDbContext db, ICurrentUser currentUser) : ISystemConfigService
+{
+    public async Task<PricingConfigHistory> LoadAsync()
+    {
+        var rows = await db.SystemConfigs.AsNoTracking()
+            .Select(c => new PricingConfigEntry(c.Id, c.Key, c.Value, c.CreateAt))
+            .ToListAsync();
+        var missing = PricingConfig.Keys.Where(k => !rows.Any(r => r.Key == k)).ToList();
+        if (missing.Count > 0)
+            throw new BadRequestException(
+                $"Chưa có cấu hình {string.Join(", ", missing.Select(k => $"\"{k}\""))} trong bảng system_config, hãy chạy database/QES_create_tables.sql.");
+        return new PricingConfigHistory(rows);
+    }
+
+    public async Task<int> UpdateAsync(PricingConfig input)
+    {
+        var current = (await LoadAsync()).Current;
+        var now = DateTime.UtcNow;
+        var user = currentUser.Name;
+        var changed = 0;
+        foreach (var key in PricingConfig.Keys)
+        {
+            // Cột DECIMAL(18,6): làm tròn trước khi so sánh để không thêm dòng trùng giá trị sau khi SQL làm tròn.
+            var value = Math.Round(input.ValueOf(key), 6, MidpointRounding.AwayFromZero);
+            if (value == current.ValueOf(key)) continue;
+            db.SystemConfigs.Add(new SystemConfig { Key = key, Value = value, CreateAt = now, CreateBy = user });
+            changed++;
+        }
+        if (changed > 0) await db.SaveChangesAsync();
+        return changed;
+    }
+
+    public Task<List<SystemConfigChangeDto>> GetChangesAsync() =>
+        db.SystemConfigs.AsNoTracking()
+            .OrderByDescending(c => c.CreateAt).ThenByDescending(c => c.Id)
+            .Select(c => new SystemConfigChangeDto(c.Key, c.Value, c.CreateAt, c.CreateBy))
+            .ToListAsync();
+}
