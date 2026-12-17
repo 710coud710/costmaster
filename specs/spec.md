@@ -212,7 +212,7 @@ Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa cô
 
 ### 5.5. Upload File — `/Import`
 
-Một trang có 2 tab: **Capacity** và **BOM** (`/Import?type=capacity|bom` mở sẵn tab; đổi tab thì URL cập nhật theo). Mỗi tab có mô tả ngắn định dạng file, nút **Tải file mẫu** (`GET /Import/Sample?type=...`) và ô chọn file `.csv` (tối đa `Import:MaxFileSizeMB`, mặc định 5 MB) + nút **Kiểm tra file** (bị khóa sau khi bấm để tránh gửi 2 lần).
+Một trang có 2 tab: **Capacity** và **BOM** (`/Import?type=capacity|bom` mở sẵn tab; đổi tab thì URL cập nhật theo). Mỗi tab có mô tả ngắn định dạng file, nút **Tải file mẫu (.xlsx)** (`GET /Import/Sample?type=...`, kèm link nhỏ bản `.csv`) và ô chọn file `.xlsx` hoặc `.csv` (tối đa `Import:MaxFileSizeMB`, mặc định 5 MB) + nút **Kiểm tra file** (bị khóa sau khi bấm để tránh gửi 2 lần).
 
 Luồng 2 bước:
 
@@ -227,15 +227,23 @@ Luồng 2 bước:
 | Trường hợp | Thông báo |
 |---|---|
 | `type` không phải `capacity` / `bom` | "Loại file import không hợp lệ." |
-| Chưa chọn file / file 0 byte | "Vui lòng chọn file .csv có dữ liệu." |
-| Đuôi file khác `.csv` | "Chỉ chấp nhận file .csv." |
+| Chưa chọn file / file 0 byte | "Vui lòng chọn file .csv hoặc .xlsx có dữ liệu." |
+| Đuôi file khác `.csv` / `.xlsx` | "Chỉ chấp nhận file .csv hoặc .xlsx (Excel)." |
+| File `.xlsx` hỏng / không phải Excel | "Không đọc được file Excel: file hỏng hoặc không phải định dạng .xlsx." |
 | File lớn hơn giới hạn | "File vượt quá N MB." — kiểm tra 3 lớp: JavaScript trước khi gửi; filter chặn request quá lớn trước bước antiforgery (vẫn quay về trang Upload, không ra trang lỗi 400/413); server kiểm tra kích thước file |
 
 1. **Preview** (`POST /Import/Preview`, form có `type` và `file`):
-   - Lưu file tạm `{Import:TempFolder}/{guid}.csv`, dọn các file tạm quá 1 giờ, chạy import ở chế độ **dryRun** (không ghi DB).
+   - Lưu file tạm `{Import:TempFolder}/{guid}.csv` hoặc `.xlsx` (giữ phần mở rộng để biết cách đọc), dọn các file tạm quá 1 giờ, chạy import ở chế độ **dryRun** (không ghi DB).
    - Trang kiểm tra **không hiện thông tin bảng database** (không có số liệu tạo / cập nhật / xóa theo bảng, không có tên bảng).
-   - **Có lỗi** → "File không hợp lệ: X / N dòng dữ liệu không hợp lệ" (lỗi ở tiêu đề → "dòng tiêu đề (dòng 1) không hợp lệ"), rồi bảng **Dòng | Thông tin không hợp lệ**: mỗi dòng file một hàng, liệt kê các lỗi của dòng đó dạng `cột: nội dung`. Tối đa 500 dòng lỗi đầu. Ghi chú: số dòng tính cả dòng tiêu đề là dòng 1 (giống Excel). Chỉ có nút "Chọn file khác"; xóa file tạm.
-   - **Không lỗi** → "File hợp lệ: N dòng hợp lệ. Dữ liệu chưa được ghi cho đến khi bấm Xác nhận import". Hai nút:
+   - **Có lỗi** → thông báo đỏ "File không hợp lệ: X / N dòng dữ liệu không hợp lệ" (lỗi ở tiêu đề → "dòng tiêu đề (dòng 1) không hợp lệ", kèm danh sách lỗi tiêu đề dạng `cột: nội dung`). Chỉ có nút "Chọn file khác"; xóa file tạm.
+   - **Không lỗi** → thông báo xanh "File hợp lệ: N dòng hợp lệ. Dữ liệu chưa được ghi cho đến khi bấm Xác nhận import".
+   - **Bảng "Nội dung file"** (cả 2 trường hợp): xem trước file đúng theo cột của file, đọc bằng cùng `CsvParser` / cách đánh số dòng như service (dòng 1 = tiêu đề, bỏ dòng trống).
+     - Cột đầu: **Dòng**, trạng thái (✓ xanh = dòng hợp lệ, ✗ đỏ = dòng lỗi), **Lỗi** (chỉ khi có lỗi: các lỗi của dòng dạng `cột: nội dung`), rồi các cột của file.
+     - Dòng lỗi nền đỏ; **ô sai** (cột ghi trong lỗi) đỏ đậm, rê chuột xem nội dung lỗi. Cột tiêu đề sai (vd. trạm không có) cũng tô đỏ.
+     - Tiêu đề sai → dữ liệu chưa được kiểm tra, các dòng không có dấu ✓.
+     - Công tắc **Chỉ hiện dòng lỗi**. Khung cuộn tối đa 65% chiều cao màn hình, header ghim trên cùng.
+     - Hiện tối đa 500 dòng đầu + mọi dòng lỗi (`ImportPreviewViewModel.MaxPreviewRows`), có ghi chú khi bị cắt.
+   - Hai nút khi không lỗi:
      - **Xác nhận import**: form ẩn `token`, `type`; nút bị khóa sau khi bấm.
      - **Hủy** (`POST /Import/Cancel`): xóa file tạm, quay về `/Import?type=...`.
 2. **Confirm** (`POST /Import/Confirm`): mở file tạm theo `token` ở chế độ **độc quyền**; file tự bị xóa khi xử lý xong (thành công hay thất bại). Import thật kiểm tra lại toàn bộ file với dữ liệu hiện tại rồi ghi trong **một transaction**:
@@ -245,7 +253,7 @@ Luồng 2 bước:
 
 **File tạm**: `token` là guid 32 ký tự hex (giá trị khác bị từ chối). File có hiệu lực **1 giờ** và chỉ dùng được **một lần**: Confirm với token sai, quá 1 giờ, đã xác nhận hoặc đã hủy (kể cả bấm Xác nhận 2 lần / 2 request song song) → "File đã được xử lý hoặc đã hết hạn, vui lòng upload lại." File bị xóa ngay khi Preview có lỗi, bấm Hủy, hoặc sau Confirm; rời trang Preview bằng link "Quay lại" hay đóng trình duyệt thì file còn lại đến lần dọn tiếp theo (khi có lần upload sau).
 
-**File mẫu** (`GET /Import/Sample?type=capacity|bom`): chỉ trả 2 file cố định `docs/capacity.csv`, `docs/bom.csv` (`text/csv`); `type` khác → 404.
+**File mẫu** (`GET /Import/Sample?type=capacity|bom[&format=csv]`): tiêu đề + 1 dòng mẫu, mặc định `.xlsx`, dựng từ 2 file cố định `docs/capacity.csv`, `docs/bom.csv` (xem 6.5); `type` khác → 404.
 
 ### 5.6. BOM — `/Bom`
 
@@ -269,11 +277,12 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - **Chọn theo item**: tick 1 dòng thì mọi dòng cùng item (trên trang) được tick theo; bỏ tick 1 dòng thì bỏ cả nhóm. Dòng đang chọn được tô nền.
 - Ô **chọn tất cả** ở tiêu đề cột: chọn / bỏ chọn mọi dòng trên **trang hiện tại**; ở trạng thái lửng khi mới chọn một phần.
 - **Không giữ lựa chọn**: chuyển trang, đổi số dòng, sắp xếp, tìm kiếm hoặc quay lại trang (nút Back) → bỏ hết tick.
-- Cạnh nút Tính hiện "Đã chọn X item (Y dòng)" / "Chưa chọn dòng nào".
+- Cạnh nút Tính hiện "Đã chọn X item (Y dòng)" / "Chưa chọn dòng nào" / "Không có dữ liệu để tính" (danh sách trống).
 
 **Nút Tính** (đầu trang, bên phải tiêu đề; không có lựa chọn kèm theo — bấm là tính) — `POST /Bom/Calculate` gửi `itemIds` (Id các item đã tick, không trùng) và `returnUrl` = URL danh sách đang xem:
 
-- Trình duyệt chặn và báo khi chưa tick dòng nào ("Vui lòng chọn ít nhất 1 dòng."); server kiểm tra lại.
+- Nút **bị khóa** khi danh sách không có dữ liệu (khóa sẵn từ server) hoặc chưa tick dòng nào (JS); server vẫn kiểm tra lại.
+- Bấm Tính → **loading toàn màn hình** "Đang tính báo giá N item..." (chặn thao tác, nút bị khóa để không gửi 2 lần) cho đến khi sang trang kết quả / quay lại trang BOM kèm thông báo. Lớp loading dùng chung: `PageLoading.show(text)` / `hide()` trong `wwwroot/js/site.js` (tự ẩn khi quay lại trang bằng nút Back).
 - Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
 - **Mỗi item chỉ tính 1 lần, kết quả cố định** (không cập nhật, không xóa trên app). Item đã có kết quả (vd. tab cũ còn mở trang BOM) → báo "Item đã được tính trước đó: … (xem ở Lịch sử tính)", **không ghi gì**.
 - Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem). Chỉ **item đủ cả 3 chi phí** mới được thêm vào `results_cost` (một transaction, cùng `create_at` cho cả lượt, `create_by` = người dùng hiện tại — tạm thời luôn `admin`, lớp `Services/CurrentUser`). Item thiếu một chi phí (các trường hợp để trống bên dưới) → **không lưu**, vẫn ở trang BOM để tính lại sau khi bổ sung giá / thời gian; lý do hiện trong thông báo. Không item nào đủ → báo lỗi, ở lại trang BOM.
@@ -375,40 +384,49 @@ Mẫu: [`docs/capacity.csv`](../docs/capacity.csv)
 no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024
 ```
 
-- **Header**: tên cột được bỏ khoảng trắng hai đầu, so khớp không phân biệt hoa / thường. Cột cố định: `no`, `name`, `item_no`, `dwg_no`, `total_h`, `classify`; bắt buộc có `item_no`, `dwg_no`. Cột có tiêu đề rỗng bị bỏ qua. **Mọi cột còn lại là mã trạm** (`station_code`). Mã không có trong bảng `station` hoặc lặp lại trong header → lỗi file (dòng 1). Có lỗi header thì dừng, chưa kiểm tra các dòng dữ liệu.
-- **Mỗi dòng**: `item_no` bắt buộc, ≤ 50 ký tự, không trùng trong cùng file; `dwg_no` ≤ 50. Tìm item theo `item_no`: chưa có thì tạo, có rồi thì cập nhật `dwg_no` theo file (ô `dwg_no` rỗng → `dwg_no` của item để trống).
+- **Header** phải **đủ các cột**: `item_no`, `dwg_no` và cột của **mọi trạm đang hoạt động** (Metal002 … Metal024 theo danh sách công đoạn). Tên cột được bỏ khoảng trắng hai đầu, so khớp không phân biệt hoa / thường. Cột cố định: `no`, `name`, `item_no`, `dwg_no`, `total_h`, `classify` (chỉ `item_no`, `dwg_no` bắt buộc). Cột có tiêu đề rỗng bị bỏ qua. **Mọi cột còn lại là mã trạm** (`station_code`). Lỗi file (dòng 1): thiếu cột (`Thiếu cột "dwg_no".`, `Thiếu cột trạm: "Metal005", "Metal006".`), mã không có trong bảng `station`, cột trạm lặp lại. Cột của trạm đang ngưng không bắt buộc. Có lỗi header thì dừng, chưa kiểm tra các dòng dữ liệu.
+- **Mỗi dòng phải đủ giá trị**: `item_no` bắt buộc, ≤ 50 ký tự, không trùng trong cùng file; `dwg_no` **bắt buộc**, ≤ 50. Tìm item theo `item_no`: chưa có thì tạo, có rồi thì cập nhật `dwg_no` theo file.
 - **Ô giao giữa item và trạm**:
-  - Rỗng hoặc `0` → item **không đi qua** trạm → xóa `wo_config` nếu đang có (kể cả ở trạm đang ngưng).
+  - **Trống tại trạm đang hoạt động → lỗi dòng** ("không được để trống."; item không qua trạm thì nhập `0`). Trống tại trạm đang ngưng được chấp nhận (= 0).
+  - `0` → item **không đi qua** trạm → xóa `wo_config` nếu đang có (kể cả ở trạm đang ngưng).
   - `> 0` → tạo / cập nhật `wo_config` với `time` = **đúng giá trị ô** (phút, không làm tròn, tối đa 999999.9999 và 4 chữ số thập phân).
   - Âm, không phải số, vượt giới hạn trên → lỗi dòng.
-  - `> 0` tại trạm đang ngưng → lỗi dòng, kể cả khi bằng đúng time đang lưu (muốn import phải bật lại trạm hoặc để trống ô).
-- Chỉ đồng bộ công đoạn tại các trạm **có cột trong file**: công đoạn của item tại trạm không có cột trong header được giữ nguyên (không xóa, không tính vào số liệu).
+  - `> 0` tại trạm đang ngưng → lỗi dòng, kể cả khi bằng đúng time đang lưu (muốn import phải bật lại trạm hoặc để 0 / trống).
+- Đồng bộ công đoạn tại các trạm **có cột trong file** (đã gồm mọi trạm đang hoạt động); công đoạn của item tại trạm đang ngưng không có cột trong file được giữ nguyên.
 - `no`, `name`, `total_h`, `classify` không lưu. `total_h` (giờ) = Σ time ÷ 60.
 
 ### 6.4. Import file BOM → `material_item`
 
-Mẫu: [`docs/bom.csv`](../docs/bom.csv) — file mẫu **chỉ gồm dòng header** (khung để điền dữ liệu); dòng thứ 2 dưới đây chỉ là ví dụ, không có trong file. Upload nguyên file mẫu sẽ báo lỗi "File không có dòng dữ liệu nào".
+Mẫu: [`docs/bom.csv`](../docs/bom.csv) (file tải về: tiêu đề + 1 dòng mẫu, xem 6.5).
 
 ```
 item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 24665802,AE17256-A-H01,1,SPCC-1.0,Thép tấm,,17.2,0.81624
 ```
 
-- Bắt buộc có cột `item_no`, `dwg_no`, `material_item`, `weight`, `bom` (thiếu → lỗi file, dừng ngay).
-- `item_no` bắt buộc. Item phải **đã có** (từ import capacity); import BOM không tạo item. `dwg_no` có giá trị thì phải khớp với item.
-- `material_item` → `material_no` (bắt buộc, ≤ 50 ký tự); `weight`, `bom` lưu đúng giá trị (số ≥ 0, ≤ 6 chữ số thập phân, ≤ 999999999999.999999; rỗng → để trống).
+- Header phải **đủ các cột** `item_no`, `dwg_no`, `material_item`, `weight`, `bom` (thiếu → `Thiếu cột "weight".`, lỗi file, dừng ngay).
+- **Mỗi dòng phải đủ 4 giá trị** (ô trống → lỗi "không được để trống"):
+  - `item_no`: item phải **đã có** (từ import capacity); import BOM không tạo item.
+  - `dwg_no`: phải khớp với mã bản vẽ của item.
+  - `material_item` → `material_no` (≤ 50 ký tự).
+  - `bom`: lưu đúng giá trị (số ≥ 0, ≤ 6 chữ số thập phân, ≤ 999999999999.999999).
+- Giá trị `weight` **không bắt buộc** (cột vẫn phải có): ô trống → khối lượng phôi để trống (vd. vật tư phụ như tán, ốc). Ô có giá trị thì vẫn phải là số hợp lệ như `bom` (không phải số / âm / quá giới hạn → lỗi dòng).
 - So khớp `item_no`, `dwg_no`, `material_item` không phân biệt hoa / thường, kể cả khi kiểm tra lặp. Vật tư chỉ khác hoa / thường so với dữ liệu đang có được coi là cùng vật tư: `material_no` được đổi theo file và tính là "cập nhật".
 - Với mỗi item có trong file: vật tư mới → tạo; đã có → cập nhật nếu khác; vật tư cũ **không còn trong file → xóa**.
 - Cùng item mà `material_item` lặp lại → lỗi dòng. `qty`, `material_name`, `material_information` chưa lưu.
 
 ### 6.5. Quy tắc chung khi import
 
-- File `.csv`, UTF-8 (có / không BOM), dấu phẩy phân cách, số thập phân dùng dấu chấm. Ô có thể đặt trong ngoặc kép theo RFC 4180 (`""` để viết dấu ngoặc kép; cho phép dấu phẩy / xuống dòng trong ô).
+- File **`.xlsx` (Excel)** hoặc **`.csv`** — cùng cột, cùng quy tắc; đọc thành các dòng ô chữ bằng `Services/ImportFileReader`, rồi 2 service import và bảng xem trước dùng chung các dòng đó.
+  - `.xlsx`: đọc **sheet đầu tiên**, từ A1 đến dòng / cột cuối có dữ liệu; dòng 1 = tiêu đề, **số dòng = số dòng Excel** (dòng trống giữa file vẫn giữ chỗ, bị bỏ qua khi kiểm tra). Số lấy theo **giá trị thật** của ô, không theo định dạng hiển thị (vd. ô hiện `1.50` → `1.5`; mã dạng số `36729401` → `"36729401"`), qua decimal 15 chữ số có nghĩa để bỏ sai số nhị phân (`=0.1+0.2` → `0.3`). Ô công thức lấy giá trị Excel đã tính; file không lưu sẵn kết quả thì tự tính, tính không được → giữ nguyên công thức để bị báo lỗi "không phải số" (không im lặng thành ô trống). Ô lỗi (`#NAME?`, `#DIV/0!`...) → báo lỗi "không phải số". Lưu ý: công thức ra nhiều số lẻ (vd. `=1/3`) bị báo vượt số chữ số thập phân cho phép → dùng `ROUND`.
+  - `.csv`: UTF-8 (có / không BOM), dấu phẩy phân cách, số thập phân dùng dấu chấm. Ô có thể đặt trong ngoặc kép theo RFC 4180 (`""` để viết dấu ngoặc kép; cho phép dấu phẩy / xuống dòng trong ô).
+- **File mẫu** tải về (`GET /Import/Sample?type=capacity|bom`, mặc định `.xlsx`; `&format=csv` → `.csv` UTF-8 có BOM): **dòng tiêu đề + 1 dòng mẫu**, lấy từ dòng tiêu đề và dòng dữ liệu đầu tiên của `docs/capacity.csv` / `docs/bom.csv` (`Services/ImportSampleBuilder`). Bản `.xlsx`: tiêu đề in đậm, ghim dòng 1; cột mã / tên (`name`, `item_no`, `dwg_no`, `classify`, `material_*`) định dạng Text để Excel không đổi mã thành số, các cột còn lại ghi dạng số.
 - Kiểm tra **toàn bộ file trước**; có **bất kỳ lỗi nào** → không ghi gì, hiện danh sách lỗi (số dòng tính cả header là dòng 1).
+- **Cách viết thông báo lỗi**: mỗi lỗi gắn với cột (`ImportError.Column`), trang kiểm tra hiện dạng `cột: nội dung` nên nội dung **không lặp lại tên cột**, giá trị đặt trong **ngoặc kép**: `item_no: "N36691503" trùng với dòng 3.`, `Metal003: "abc" không phải số.`, `dwg_no: không được để trống.`. Các lỗi cùng nội dung trong một dòng được gom: `dwg_no, Metal005, Metal006: không được để trống.`. Lỗi không gắn với cột nào (thiếu cột, file rỗng) viết thành câu đầy đủ.
 - Dòng mà mọi ô đều trống được bỏ qua (không tính là dòng dữ liệu, nhưng vẫn được đếm khi đánh số dòng).
-- File không có nội dung → "File rỗng.". File chỉ có header (hoặc header + dòng trống) → "File không có dòng dữ liệu nào (chỉ có dòng header)." ở dòng 1.
+- File không có nội dung → "File rỗng.". File chỉ có header (hoặc header + dòng trống) → "File không có dòng dữ liệu nào (chỉ có dòng tiêu đề)." ở dòng 1.
 - Không lỗi → ghi tất cả trong **một transaction**.
-- File là nguồn dữ liệu chuẩn cho các item có trong file (file capacity: trong phạm vi các trạm có cột trong file); item không có trong file không bị ảnh hưởng.
+- File là nguồn dữ liệu chuẩn cho các item có trong file; item không có trong file không bị ảnh hưởng.
 - Kết quả: số tạo mới / cập nhật / xóa / không đổi ("cập nhật" chỉ tính khi giá trị thật sự thay đổi).
 
 ## 7. Quy ước MVC
@@ -430,7 +448,7 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | POST | `/Items/AddMaterial`, `/Items/EditMaterial`, `/Items/DeleteMaterial/{id}` | Vật tư của item (xóa: `id` trên URL, `itemId` trong form) |
 | POST | `/Stations/ToggleActive/{id}` | Bật / tắt trạm |
 | GET | `/Import?type=capacity\|bom` | Trang Upload File, mở sẵn tab theo `type` (mặc định capacity) |
-| GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu |
+| GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu); thêm `&format=csv` → bản `.csv` |
 | POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước |
 | POST | `/Import/Cancel` | Hủy sau bước Preview: xóa file tạm |
 | GET | `/Bom` | Chi tiết BOM (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`) |

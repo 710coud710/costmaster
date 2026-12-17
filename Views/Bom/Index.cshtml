@@ -14,11 +14,12 @@
 <div class="page-header">
     <h1>Chờ tính báo giá</h1>
 
-    @* Nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi. *@
+    @* Nút Tính. Các item đã tick được JS thêm vào form (itemIds) khi gửi.
+       Khóa khi không có dữ liệu (server) hoặc chưa tick dòng nào (JS). *@
     <form method="post" asp-action="Calculate" id="calcForm" class="d-flex flex-wrap align-items-center gap-2">
-        <span id="selInfo" class="text-muted small">Chưa chọn dòng nào</span>
+        <span id="selInfo" class="text-muted small">@(Model.Rows.Count == 0 ? "Không có dữ liệu để tính" : "Chưa chọn dòng nào")</span>
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <button type="submit" class="btn btn-primary"><i class="bi bi-calculator"></i> Tính</button>
+        <button type="submit" id="calcBtn" class="btn btn-primary" disabled="@(Model.Rows.Count == 0)"><i class="bi bi-calculator"></i> Tính</button>
     </form>
 </div>
 
@@ -116,6 +117,7 @@
             var all = document.getElementById('checkAll');
             var info = document.getElementById('selInfo');
             var form = document.getElementById('calcForm');
+            var btn = document.getElementById('calcBtn');
 
             function checkedRows() { return rows.filter(function (c) { return c.checked; }); }
             function selectedItemIds() {
@@ -125,7 +127,9 @@
             }
             function refresh() {
                 var n = checkedRows().length;
-                info.textContent = n ? 'Đã chọn ' + selectedItemIds().length + ' item (' + n + ' dòng)' : 'Chưa chọn dòng nào';
+                info.textContent = rows.length === 0 ? 'Không có dữ liệu để tính'
+                    : n ? 'Đã chọn ' + selectedItemIds().length + ' item (' + n + ' dòng)' : 'Chưa chọn dòng nào';
+                btn.disabled = n === 0;
                 all.checked = rows.length > 0 && n === rows.length;
                 all.indeterminate = n > 0 && n < rows.length;
                 all.disabled = rows.length === 0;
@@ -156,9 +160,13 @@
                     i.type = 'hidden'; i.name = 'itemIds'; i.value = id;
                     form.appendChild(i);
                 });
+                // Đang tính: loading toàn màn hình, khóa nút tránh gửi 2 lần (form vẫn được gửi).
+                btn.disabled = true;
+                PageLoading.show('Đang tính báo giá ' + ids.length + ' item...');
             });
 
             // Quay lại trang bằng nút Back (bfcache) có thể còn tick cũ → bỏ hết cho đúng quy tắc "không giữ".
+            // (Lớp loading do site.js tự ẩn.)
             window.addEventListener('pageshow', function () {
                 rows.forEach(function (c) { c.checked = false; });
                 refresh();

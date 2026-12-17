@@ -379,3 +379,84 @@ html {
     .rate-table tbody tr.item-start > td {
         border-top: 2px solid #adb5bd;
     }
+
+/* Loading toàn màn hình (site.js: PageLoading.show / hide) */
+.page-loading {
+    position: fixed;
+    inset: 0;
+    z-index: 2000; /* trên sidebar, header, modal Bootstrap (1055) */
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: wait;
+}
+
+    .page-loading.show {
+        display: flex;
+    }
+
+.page-loading-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-width: 220px;
+    padding: 24px 32px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+    .page-loading-box .spinner-border {
+        width: 3rem;
+        height: 3rem;
+    }
+
+.page-loading-text {
+    font-weight: 600;
+}
+
+body.page-loading-open {
+    overflow: hidden;
+}
+
+/* Import/Preview: bảng xem trước nội dung file — cuộn trong khung, header ghim trên cùng */
+.import-preview {
+    max-height: 65vh;
+    overflow: auto;
+}
+
+    .import-preview th,
+    .import-preview td {
+        white-space: nowrap;
+    }
+
+    .import-preview thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f8fafc;
+    }
+
+    /* Cột Dòng / trạng thái: chỉ rộng vừa nội dung */
+    .import-preview .col-min {
+        width: 1%;
+    }
+
+    /* Cột "Lỗi": cho xuống dòng để không kéo bảng quá rộng */
+    .import-preview .err-col {
+        white-space: normal;
+        min-width: 260px;
+        max-width: 420px;
+    }
+
+    /* Ô / cột tiêu đề sai: đỏ đậm hơn nền dòng lỗi (Bootstrap 5.1 tô ô bằng --bs-table-accent-bg) */
+    .import-preview .cell-error {
+        --bs-table-accent-bg: #f1aeb5;
+        background-color: #f1aeb5;
+        color: #842029;
+        font-weight: 600;
+        outline: 1px solid #dc3545;
+        outline-offset: -1px;
+    }

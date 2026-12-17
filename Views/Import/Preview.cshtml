@@ -3,9 +3,36 @@
 @{
     ViewData["Title"] = $"Kiểm tra file {Model.TypeLabel}";
     // Lỗi gom theo dòng trong file (dòng 1 = tiêu đề).
-    var errorRows = Model.Errors.GroupBy(e => e.Row).OrderBy(g => g.Key).ToList();
-    var badDataRows = errorRows.Count(g => g.Key > 1);
-    var totalRows = Model.TotalRows;
+    var errorsByRow = Model.Errors.GroupBy(e => e.Row).ToDictionary(g => g.Key, g => g.ToList());
+    var headerErrors = errorsByRow.TryGetValue(1, out var he) ? he : [];
+    var badDataRows = errorsByRow.Keys.Count(k => k > 1);
+    var totalRows = Model.HasErrors ? Model.PreviewTotalRows : Model.TotalRows;
+    var header = Model.PreviewHeader;
+    var validated = Model.RowsValidated;
+
+    // Lỗi gắn với cột nào (theo tên cột trong header) → tô đỏ đúng ô đó.
+    bool IsErrorCell(List<costmaster.DTOs.Import.ImportError> errs, int colIndex) =>
+        colIndex < header.Count && errs.Any(e => string.Equals(e.Column, header[colIndex], StringComparison.OrdinalIgnoreCase));
+    string CellTitle(List<costmaster.DTOs.Import.ImportError> errs, int colIndex) =>
+        colIndex < header.Count
+            ? string.Join("\n", errs.Where(e => string.Equals(e.Column, header[colIndex], StringComparison.OrdinalIgnoreCase)).Select(e => e.Message))
+            : "";
+
+    // Danh sách lỗi của một dòng: gom các lỗi cùng nội dung → "Metal005, Metal006: không được để trống ...".
+    void ErrorLines(List<costmaster.DTOs.Import.ImportError> errs)
+    {
+        foreach (var g in errs.GroupBy(e => e.Message))
+        {
+            var cols = g.Select(e => e.Column).Where(c => !string.IsNullOrEmpty(c)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            <div>
+                @for (var k = 0; k < cols.Count; k++)
+                {
+                    <code>@cols[k]</code>@(k < cols.Count - 1 ? ", " : ": ")
+                }
+                @g.Key
+            </div>
+        }
+    }
 }
 
 <div class="page-header">
@@ -26,58 +53,20 @@
         File không hợp lệ:
         @if (badDataRows > 0)
         {
-            <strong>@badDataRows</strong><text> / @totalRows dòng dữ liệu không hợp lệ</text>
+            <strong>@badDataRows</strong><text> / @totalRows dòng dữ liệu không hợp lệ (tô đỏ trong bảng bên dưới)</text>
         }
-        @if (errorRows.Any(g => g.Key == 1))
+        @if (headerErrors.Count > 0)
         {
             <text>@(badDataRows > 0 ? ", " : "")dòng tiêu đề (dòng 1) không hợp lệ</text>
         }.
         Chưa có dữ liệu nào được ghi, hãy sửa file rồi upload lại.
+        @if (headerErrors.Count > 0)
+        {
+            <div class="mt-2">
+                @{ ErrorLines(headerErrors); }
+            </div>
+        }
     </div>
-
-    <div class="card mb-3">
-        <div class="table-responsive">
-            <table class="table table-hover table-sm align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th class="num" style="width: 80px">Dòng</th>
-                        <th>Thông tin không hợp lệ</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var g in errorRows.Take(ImportPreviewViewModel.MaxErrorsShown))
-                    {
-                        <tr>
-                            <td class="num align-top">@g.Key</td>
-                            <td>
-                                @foreach (var e in g)
-                                {
-                                    <div>
-                                        @if (!string.IsNullOrEmpty(e.Column))
-                                        {
-                                            <code>@e.Column</code><text>: </text>
-                                        }
-                                        @e.Message
-                                    </div>
-                                }
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <div class="card-footer small text-muted">
-            Số dòng tính cả dòng tiêu đề là dòng 1 (giống số dòng khi mở file bằng Excel).
-            @if (errorRows.Count > ImportPreviewViewModel.MaxErrorsShown)
-            {
-                <text>Chỉ hiển thị @ImportPreviewViewModel.MaxErrorsShown / @errorRows.Count dòng lỗi đầu tiên.</text>
-            }
-        </div>
-    </div>
-
-    <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-primary">
-        <i class="bi bi-arrow-repeat"></i> Chọn file khác
-    </a>
 }
 else
 {
@@ -86,7 +75,89 @@ else
         File hợp lệ: <strong>@totalRows</strong> dòng hợp lệ.
         Dữ liệu <strong>chưa được ghi</strong> cho đến khi bấm "Xác nhận import".
     </div>
+}
 
+@* ---------- Bảng xem trước nội dung file ---------- *@
+@if (header.Count > 0)
+{
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="fw-semibold"><i class="bi bi-table"></i> Nội dung file</span>
+            @if (badDataRows > 0)
+            {
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="onlyErrors" autocomplete="off" />
+                    <label class="form-check-label" for="onlyErrors">Chỉ hiện dòng lỗi</label>
+                </div>
+            }
+        </div>
+        <div class="table-responsive import-preview">
+            <table class="table table-bordered table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="num col-min">Dòng</th>
+                        <th class="text-center col-min" title="Trạng thái dòng"><i class="bi bi-check2-square"></i></th>
+                        @if (badDataRows > 0)
+                        {
+                            <th class="err-col">Lỗi</th>
+                        }
+                        @for (var i = 0; i < header.Count; i++)
+                        {
+                            <th class="@(IsErrorCell(headerErrors, i) ? "cell-error" : "")" title="@CellTitle(headerErrors, i)">@header[i]</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.PreviewRows)
+                    {
+                        var errs = errorsByRow.TryGetValue(row.RowNo, out var re) ? re : [];
+                        var bad = errs.Count > 0;
+                        <tr class="@(bad ? "table-danger row-bad" : "")">
+                            <td class="num text-muted">@row.RowNo</td>
+                            <td class="text-center">
+                                @if (bad)
+                                {
+                                    <i class="bi bi-x-circle-fill text-danger" title="Dòng không hợp lệ"></i>
+                                }
+                                else if (validated)
+                                {
+                                    <i class="bi bi-check-circle-fill text-success" title="Dòng hợp lệ"></i>
+                                }
+                            </td>
+                            @if (badDataRows > 0)
+                            {
+                                <td class="err-col small">
+                                    @{ ErrorLines(errs); }
+                                </td>
+                            }
+                            @for (var i = 0; i < Math.Max(header.Count, row.Cells.Count); i++)
+                            {
+                                var v = i < row.Cells.Count ? row.Cells[i] : "";
+                                if (bad && IsErrorCell(errs, i))
+                                {
+                                    <td class="cell-error" title="@CellTitle(errs, i)">@v</td>
+                                }
+                                else
+                                {
+                                    <td>@v</td>
+                                }
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (Model.HasErrors)
+{
+    <a asp-action="Index" asp-route-type="@Model.Type" class="btn btn-primary">
+        <i class="bi bi-arrow-repeat"></i> Chọn file khác
+    </a>
+}
+else
+{
     <div class="d-flex flex-wrap gap-2">
         <form asp-action="Confirm" method="post" id="confirm-form">
             <input type="hidden" name="token" value="@Model.Token" />
@@ -103,7 +174,6 @@ else
             </button>
         </form>
     </div>
-    <div class="form-text">File tạm được giữ tối đa 1 giờ; quá thời gian này cần upload lại.</div>
 }
 
 @section Scripts {
@@ -115,6 +185,16 @@ else
                 var btn = confirmForm.querySelector('button[type="submit"]');
                 btn.disabled = true;
                 btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang import...';
+            });
+        }
+
+        // Lọc bảng xem trước: chỉ hiện các dòng lỗi.
+        var onlyErrors = document.getElementById('onlyErrors');
+        if (onlyErrors) {
+            onlyErrors.addEventListener('change', function () {
+                document.querySelectorAll('.import-preview tbody tr:not(.row-bad)').forEach(function (tr) {
+                    tr.classList.toggle('d-none', onlyErrors.checked);
+                });
             });
         }
     </script>

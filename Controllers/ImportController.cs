@@ -1,5 +1,6 @@
 using costmaster.DTOs.Import;
 using costmaster.Helpers;
+using costmaster.Services;
 using costmaster.Services.Interfaces;
 using costmaster.ViewModels.Import;
 using Microsoft.AspNetCore.Http.Features;
@@ -54,21 +55,26 @@ public class ImportController : AppController
         });
     }
 
-    // GET /Import/Sample?type=capacity|bom — chỉ phục vụ 2 file mẫu cố định trong docs/.
+    // GET /Import/Sample?type=capacity|bom[&format=csv] — file mẫu: dòng tiêu đề + 1 dòng mẫu, mặc định .xlsx.
+    // Lấy từ 2 file mẫu cố định docs/capacity.csv, docs/bom.csv (dòng tiêu đề + dòng dữ liệu đầu tiên).
     [HttpGet]
-    public IActionResult Sample(string? type)
+    public IActionResult Sample(string? type, string? format)
     {
-        var fileName = ImportTypes.Normalize(type) switch
-        {
-            ImportTypes.Capacity => "capacity.csv",
-            ImportTypes.Bom => "bom.csv",
-            _ => null,
-        };
-        if (fileName is null) return NotFound();
+        var t = ImportTypes.Normalize(type);
+        if (t is null) return NotFound();
 
-        var path = Path.Combine(_env.ContentRootPath, "docs", fileName);
+        var path = Path.Combine(_env.ContentRootPath, "docs", $"{t}.csv");
         if (!System.IO.File.Exists(path)) return NotFound();
-        return PhysicalFile(path, "text/csv", fileName);
+
+        var rows = CsvParser.Parse(System.IO.File.ReadAllText(path));
+        if (rows.Count == 0) return NotFound();
+        var header = rows[0].Select(h => h.Trim()).ToList();
+        var sample = rows.Skip(1).FirstOrDefault(r => !r.All(string.IsNullOrWhiteSpace)) ?? [];
+
+        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
+            return File(ImportSampleBuilder.Csv(header, sample), "text/csv", $"{t}.csv");
+        return File(ImportSampleBuilder.Xlsx(header, sample, ImportTypes.Label(t)),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{t}.xlsx");
     }
 
     // POST /Import/Preview — lưu file tạm, chạy dryRun.
@@ -84,14 +90,15 @@ public class ImportController : AppController
 
         // Binding lỗi (vd. body quá lớn) → ModelState không hợp lệ / file null.
         if (!ModelState.IsValid || file is null || file.Length == 0)
-            return BackToIndex(t, "Vui lòng chọn file .csv có dữ liệu.");
-        if (!string.Equals(Path.GetExtension(file.FileName), ".csv", StringComparison.OrdinalIgnoreCase))
-            return BackToIndex(t, "Chỉ chấp nhận file .csv.");
+            return BackToIndex(t, "Vui lòng chọn file .csv hoặc .xlsx có dữ liệu.");
+        var ext = Path.GetExtension(file.FileName);
+        if (!ImportFileReader.IsSupported(ext))
+            return BackToIndex(t, "Chỉ chấp nhận file .csv hoặc .xlsx (Excel).");
         if (file.Length > _maxFileSizeMB * 1024L * 1024L)
             return BackToIndex(t, $"File vượt quá {_maxFileSizeMB} MB.");
 
         _store.CleanupExpired();
-        var token = await _store.SaveAsync(file);
+        var token = await _store.SaveAsync(file, ext);
 
         var vm = new ImportPreviewViewModel
         {
@@ -101,8 +108,17 @@ public class ImportController : AppController
         };
         try
         {
-            await using var stream = System.IO.File.OpenRead(_store.Find(token)!);
-            await RunAsync(vm, stream, dryRun: true);
+            List<List<string>> rows;
+            await using (var stream = System.IO.File.OpenRead(_store.Find(token)!))
+                rows = await ImportFileReader.ReadAsync(stream, ext);
+            await RunAsync(vm, rows, dryRun: true);
+            // Bảng xem trước: đúng các dòng vừa kiểm tra.
+            vm.LoadPreview(rows);
+        }
+        catch (ImportFileFormatException ex)
+        {
+            _store.Delete(token);
+            return BackToIndex(t, ex.Message);
         }
         catch
         {
@@ -137,7 +153,12 @@ public class ImportController : AppController
         var vm = new ImportPreviewViewModel { Type = t };
         try
         {
-            await RunAsync(vm, file, dryRun: false);
+            var rows = await ImportFileReader.ReadAsync(file, Path.GetExtension(file.Name));
+            await RunAsync(vm, rows, dryRun: false);
+        }
+        catch (ImportFileFormatException ex)
+        {
+            return BackToIndex(t, ex.Message);
         }
         catch (DbUpdateException ex)
         {
@@ -175,10 +196,10 @@ public class ImportController : AppController
         return RedirectToAction(nameof(Index), new { type });
     }
 
-    private async Task RunAsync(ImportPreviewViewModel vm, Stream stream, bool dryRun)
+    private async Task RunAsync(ImportPreviewViewModel vm, List<List<string>> rows, bool dryRun)
     {
-        if (vm.Type == ImportTypes.Bom) vm.Bom = await _bom.ImportAsync(stream, dryRun);
-        else vm.Capacity = await _capacity.ImportAsync(stream, dryRun);
+        if (vm.Type == ImportTypes.Bom) vm.Bom = await _bom.ImportAsync(rows, dryRun);
+        else vm.Capacity = await _capacity.ImportAsync(rows, dryRun);
     }
 
     private static string Summary(ImportPreviewViewModel vm) =>
