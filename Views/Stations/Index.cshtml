@@ -20,7 +20,7 @@
                     <tr>
                         <th>@Html.SortHeader(state, "Mã công đoạn", "stationCode")</th>
                         <th>@Html.SortHeader(state, "Tên công đoạn", "stationName")</th>
-                        @* <th>Description</th> *@
+                        <th>@Html.SortHeader(state, "Giá công đoạn(VND)", "stationCost")</th>
                         <th>Trạng thái</th>
                         <th>@Html.SortHeader(state, "Ngày tạo", "createAt")</th>
                         @* <th class="text-end">Thao tác</th> *@
@@ -38,7 +38,9 @@
                         <tr>
                             <td class="fw-semibold">@s.StationCode</td>
                             <td>@s.StationName</td>
-                            @* <td class="text-truncate" style="max-width: 320px;" title="@s.Description">@s.Description</td> *@
+                            <td class="text-truncate" style="max-width: 320px;" title="@s.StationCost?.ToString("N2")">
+                                @s.StationCost?.ToString("N2")
+                            </td>
                             <td>
                                 @if (s.IsActive)
                                 {
