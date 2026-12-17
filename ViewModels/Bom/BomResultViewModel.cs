@@ -16,6 +16,15 @@ public class BomResultViewModel
         costSum is { } s ? PriceTier.RoundHundred(s) : null;
 
     /// <summary>
+    /// Quy đổi đơn giá sang USD (tab / sheet "Tỉ giá"): ROUND(VND / <see cref="Services.BomService.UsdExchangeRate"/>
+    /// × <see cref="Services.BomService.UsdMarkup"/>, 2), như Excel =ROUND(E/$H$1*1.05,2). VND trống → trống.
+    /// </summary>
+    public static decimal? UsdOf(decimal? vnd) =>
+        vnd is { } v
+            ? Math.Round(v / Services.BomService.UsdExchangeRate * Services.BomService.UsdMarkup, 2, MidpointRounding.AwayFromZero)
+            : null;
+
+    /// <summary>
     /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).
     /// Đổi tỷ lệ chỉ cần sửa danh sách này.
     /// </summary>

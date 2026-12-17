@@ -76,15 +76,18 @@ public class BomController(IBomService bomService) : AppController
     }
 
     // GET /Bom/Result?itemIds=1&itemIds=2 — kết quả đã lưu của các item vừa tính.
-    public async Task<IActionResult> Result([FromQuery] int[]? itemIds)
+    // from=history: mở từ trang Lịch sử tính → sidebar vẫn sáng mục "Lịch sử tính", lỗi thì quay về Lịch sử.
+    public async Task<IActionResult> Result([FromQuery] int[]? itemIds, [FromQuery] string? from)
     {
+        var fromHistory = string.Equals(from, "history", StringComparison.OrdinalIgnoreCase);
         var ids = (itemIds ?? []).Where(id => id > 0).Distinct().Take(MaxItems).ToArray();
         var data = ids.Length == 0 ? null : await bomService.GetResultAsync(ids);
         if (data is null || data.Rows.Count == 0)
         {
             Error("Không có kết quả tính cho các item đã chọn.");
-            return RedirectToAction(nameof(Index));
+            return fromHistory ? RedirectToAction("Index", "History") : RedirectToAction(nameof(Index));
         }
+        if (fromHistory) ViewData["ActiveMenu"] = "History";
         return View(new BomResultViewModel { Stations = data.Stations, Rows = data.Rows });
     }
 

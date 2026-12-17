@@ -24,8 +24,25 @@
     </div>
 </div>
 
-<div class="card">
-    <div class="card-body">
+@* 2 tab như 2 sheet của file Excel xuất ra: Bảng tính giá / Tỉ giá. *@
+<ul class="nav nav-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="tab-price" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#pane-price"
+                aria-controls="pane-price" aria-selected="true">
+            <i class="bi bi-table"></i> Bảng tính giá
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-rate" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#pane-rate"
+                aria-controls="pane-rate" aria-selected="false">
+            <i class="bi bi-currency-exchange"></i> Tỉ giá
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content card border-top-0 rounded-0 rounded-bottom">
+    @* ---------- Bảng tính giá ---------- *@
+    <div class="tab-pane fade show active card-body" id="pane-price" role="tabpanel" aria-labelledby="tab-price">
         <div class="table-responsive">
             <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table">
                 <thead>
@@ -101,4 +118,68 @@
             Phân loại để trống cho đến khi có công thức tính.
         </div> *@
     </div>
+
+    @* ---------- Tỉ giá: mỗi item × mỗi mức Lot một dòng, USD = ROUND(VND / tỉ giá × 1.05, 2) ---------- *@
+    <div class="tab-pane fade card-body" id="pane-rate" role="tabpanel" aria-labelledby="tab-rate">
+        @* Tỉ giá đang dùng để quy đổi, đặt ngay trên bảng để dễ quan sát. *@
+        <div class="rate-info mb-2">
+            <span class="text-muted">Tỉ giá:</span>
+            <span class="fw-bold">1 USD = @Fmt.Money(costmaster.Services.BomService.UsdExchangeRate) VND</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table rate-table">
+                <thead>
+                    @* Dòng trên: phần cộng thêm (+5%) trên cột USD. *@
+                    <tr>
+                        <th class="sticky-col"></th>
+                        <th></th>
+                        <th></th>
+                        <th></th>
+                        <th class="price-pct">
+                            +@Fmt.Num((costmaster.Services.BomService.UsdMarkup - 1m) * 100m)%
+                        </th>
+                    </tr>
+                    <tr>
+                        <th class="sticky-col" title="Item">Item</th>
+                        <th class="rate-name" title="Tên item (bổ sung sau)">Item Name</th>
+                        <th title="Số lượng (PCS)">Lot</th>
+                        <th class="price-col">VND</th>
+                        <th class="price-col">USD</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Rows)
+                    {
+                        var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r.CostSum);
+                        var firstTier = true;
+                        foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                        {
+                            var vnd = tier.PriceOf(basePrice);
+                            var usd = costmaster.ViewModels.Bom.BomResultViewModel.UsdOf(vnd);
+                            <tr class="@(firstTier ? "item-start" : "")">
+                                <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
+                                <td></td>
+                                <td class="num">@tier.Quantity</td>
+                                <td class="num">@Fmt.Money(vnd)</td>
+                                <td class="num">@if (usd is not null) { <span class="float-start">$</span>@Fmt.Money2(usd) }</td>
+                            </tr>
+                            firstTier = false;
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+    <script>
+        // Giữ tab đang xem qua URL (#pane-rate) để F5 / quay lại không về tab đầu.
+        (function () {
+            const btn = location.hash && document.querySelector(`[data-bs-toggle="tab"][data-bs-target="${CSS.escape(location.hash)}"]`);
+            if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+            document.querySelectorAll('[data-bs-toggle="tab"]').forEach(b =>
+                b.addEventListener('shown.bs.tab', e => history.replaceState(null, '', e.target.dataset.bsTarget)));
+        })();
+    </script>
+}

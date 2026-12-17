@@ -41,12 +41,11 @@ public static class BomExcelExporter
         ws.Range(1, 1, 1, lastCol).Merge().Style.Font.SetBold().Font.SetFontSize(14);
         var first = data.Rows.Min(r => r.CalculatedAt);
         var last = data.Rows.Max(r => r.CalculatedAt);
-        ws.Cell(2, 1).Value =
-            $"{data.Rows.Count} item · " +
-            (Fmt.Time(first) == Fmt.Time(last) ? $"tính lúc {Fmt.Time(last)}" : $"tính từ {Fmt.Time(first)} đến {Fmt.Time(last)}") +
-            $" · người tính {string.Join(", ", data.Rows.Select(r => r.CalculatedBy).Distinct())}" +
-            $" · xuất lúc {Fmt.Time(utcNow)}";
-        ws.Range(2, 1, 2, lastCol).Merge().Style.Font.SetItalic();
+        // ws.Cell(2, 1).Value =
+        //     $"{data.Rows.Count} item · " +
+        //     (Fmt.Time(first) == Fmt.Time(last) ? $"{Fmt.Time(last)}" : $"{Fmt.Time(first)} - {Fmt.Time(last)}") +
+        //     $" · {string.Join(", ", data.Rows.Select(r => r.CalculatedBy).Distinct())}";
+        // ws.Range(2, 1, 2, lastCol).Merge().Style.Font.SetItalic();
 
         // ---- Header dòng trên (4): Giá gốc, %, đơn giá nhân công, giá công đoạn trạm ----
         const int top = 4, head = 5, firstData = 6;
@@ -125,7 +124,7 @@ public static class BomExcelExporter
     }
 
     /// <summary>
-    /// Sheet "Tỉ giá": mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — 品目 = Item, 品目説明 (để trống, sau bổ sung tên),
+    /// Sheet "Tỉ giá": mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item No = Item, Item No説明 (để trống, sau bổ sung tên),
     /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / <see cref="BomService.UsdExchangeRate"/> × <see cref="BomService.UsdMarkup"/>, 2)
     /// (= công thức Excel =ROUND(E/$H$1*1.05,2)).
     /// </summary>
@@ -134,7 +133,7 @@ public static class BomExcelExporter
         var tiers = BomResultViewModel.PriceTiers;
         var ws = wb.Worksheets.Add("Tỉ giá");
 
-        string[] headers = ["品目", "品目説明", "Lot", "VND", "USD"];
+        string[] headers = ["Item", "Item Name", "Lot", "VND", "USD"];
         for (var i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
         ws.Range(1, 1, 1, headers.Length).Style.Font.SetBold()
             .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
@@ -150,7 +149,7 @@ public static class BomExcelExporter
                 var vnd = tier.PriceOf(basePrice);
                 SetMoney(ws.Cell(row, 4), vnd);
                 var usd = ws.Cell(row, 5);
-                if (vnd is { } v) usd.Value = Math.Round(v / BomService.UsdExchangeRate * BomService.UsdMarkup, 2, MidpointRounding.AwayFromZero);
+                if (BomResultViewModel.UsdOf(vnd) is { } u) usd.Value = u;
                 usd.Style.NumberFormat.Format = UsdFormat;
                 row++;
             }

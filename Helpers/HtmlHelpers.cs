@@ -28,8 +28,12 @@ public static class HtmlHelpers
             $"<a class=\"sort-link\" href=\"{enc.Encode(url ?? "#")}\">{enc.Encode(label)} <i class=\"bi {icon} small\"></i></a>");
     }
 
-    /// <summary>"active" nếu controller hiện tại trùng tên (dùng cho menu sidebar).</summary>
+    /// <summary>
+    /// "active" nếu menu hiện tại trùng tên (dùng cho menu sidebar). Menu hiện tại = ViewData["ActiveMenu"] nếu trang
+    /// chỉ định (vd. /Bom/Result mở từ Lịch sử → "History"), không thì là controller hiện tại.
+    /// </summary>
     public static string ActiveIf(this IHtmlHelper html, string controller) =>
-        string.Equals(html.ViewContext.RouteData.Values["controller"]?.ToString(), controller, StringComparison.OrdinalIgnoreCase)
+        string.Equals(html.ViewData["ActiveMenu"] as string ?? html.ViewContext.RouteData.Values["controller"]?.ToString(),
+                controller, StringComparison.OrdinalIgnoreCase)
             ? "active" : "";
 }

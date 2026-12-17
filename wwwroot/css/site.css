@@ -366,3 +366,16 @@ html {
 .result-table thead .sticky-col {
     background: #f8fafc;
 }
+
+/* Tab Tỉ giá (Bom/Result): bảng hẹp vừa nội dung, mỗi item ngăn cách bằng viền đậm hơn */
+.rate-table {
+    width: auto;
+}
+
+    .rate-table thead th.rate-name {
+        min-width: 260px;
+    }
+
+    .rate-table tbody tr.item-start > td {
+        border-top: 2px solid #adb5bd;
+    }
