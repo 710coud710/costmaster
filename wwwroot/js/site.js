@@ -3,6 +3,33 @@
 
 // Write your JavaScript code.
 
+// Loading toàn màn hình (chặn thao tác khi đang gửi tác vụ lâu, vd. nút Tính):
+//   PageLoading.show('Đang tính báo giá...');  PageLoading.hide();
+// Tự ẩn khi quay lại trang bằng nút Back (trang lấy từ bfcache vẫn còn lớp loading cũ).
+window.PageLoading = (function () {
+    var el = null;
+    function show(text) {
+        if (!el) {
+            el = document.createElement('div');
+            el.className = 'page-loading';
+            el.setAttribute('role', 'status');
+            el.setAttribute('aria-live', 'polite');
+            el.innerHTML = '<div class="page-loading-box"><div class="spinner-border text-primary" aria-hidden="true"></div>'
+                + '<div class="page-loading-text"></div></div>';
+            document.body.appendChild(el);
+        }
+        el.querySelector('.page-loading-text').textContent = text || 'Đang xử lý...';
+        el.classList.add('show');
+        document.body.classList.add('page-loading-open');
+    }
+    function hide() {
+        if (el) el.classList.remove('show');
+        document.body.classList.remove('page-loading-open');
+    }
+    window.addEventListener('pageshow', function (e) { if (e.persisted) hide(); });
+    return { show: show, hide: hide };
+})();
+
 // Ô nhập số (type="number"): đổi dấu phẩy thành dấu chấm khi gõ hoặc dán.
 // Chrome bản tiếng Anh coi dấu phẩy là phân cách hàng nghìn ("17,2" → 172) mà không báo lỗi;
 // ứng dụng quy ước số thập phân dùng dấu chấm.

@@ -16,19 +16,17 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
 
     private const decimal MaxTime = 999999.9999m; // DECIMAL(10,4)
 
-    private record StationColumn(int Index, string Code, Station Station);
-    private record ParsedRow(int RowNo, string ItemNo, string? DwgNo, Dictionary<int, decimal> Times);
+    // Thông báo lỗi: không lặp lại tên cột (trang kiểm tra đã ghi "cột: ..."), giá trị đặt trong ngoặc kép.
+    private const string EmptyMessage = "không được để trống.";
 
-    public async Task<CapacityImportResult> ImportAsync(Stream stream, bool dryRun)
+    private record StationColumn(int Index, string Code, Station Station);
+    private record ParsedRow(int RowNo, string ItemNo, string DwgNo, Dictionary<int, decimal> Times);
+
+    public async Task<CapacityImportResult> ImportAsync(List<List<string>> rows, bool dryRun)
     {
         var result = new CapacityImportResult { DryRun = dryRun };
         var errors = result.Errors;
 
-        string text;
-        using (var reader = new StreamReader(stream, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: true))
-            text = await reader.ReadToEndAsync();
-
-        var rows = CsvParser.Parse(text);
         if (rows.Count == 0)
         {
             errors.Add(new ImportError(1, null, "File rỗng."));
@@ -39,8 +37,8 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
         var header = rows[0].Select(h => h.Trim()).ToList();
         int itemNoIdx = header.FindIndex(h => h.Equals("item_no", StringComparison.OrdinalIgnoreCase));
         int dwgNoIdx = header.FindIndex(h => h.Equals("dwg_no", StringComparison.OrdinalIgnoreCase));
-        if (itemNoIdx < 0) errors.Add(new ImportError(1, "item_no", "Header thiếu cột 'item_no'."));
-        if (dwgNoIdx < 0) errors.Add(new ImportError(1, "dwg_no", "Header thiếu cột 'dwg_no'."));
+        if (itemNoIdx < 0) errors.Add(new ImportError(1, null, "Thiếu cột \"item_no\"."));
+        if (dwgNoIdx < 0) errors.Add(new ImportError(1, null, "Thiếu cột \"dwg_no\"."));
 
         var stationHeaders = header
             .Select((code, idx) => (code, idx))
@@ -48,19 +46,26 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
             .ToList();
 
         foreach (var dup in stationHeaders.GroupBy(h => h.code, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-            errors.Add(new ImportError(1, dup.Key, $"Cột trạm '{dup.Key}' bị lặp trong header."));
+            errors.Add(new ImportError(1, dup.Key, "cột bị lặp trong dòng tiêu đề."));
 
-        var codes = stationHeaders.Select(h => h.code).Distinct().ToList();
-        var stationsByCode = (await db.Stations.AsNoTracking().Where(s => codes.Contains(s.StationCode)).ToListAsync())
-            .ToDictionary(s => s.StationCode, StringComparer.OrdinalIgnoreCase);
+        // Danh sách trạm ít dòng → lấy hết: vừa tra cột trạm trong file, vừa kiểm tra file có đủ cột các trạm đang hoạt động.
+        var allStations = await db.Stations.AsNoTracking().ToListAsync();
+        var stationsByCode = allStations.ToDictionary(s => s.StationCode, StringComparer.OrdinalIgnoreCase);
 
         var stationCols = new List<StationColumn>();
         foreach (var (code, idx) in stationHeaders)
         {
             if (stationsByCode.TryGetValue(code, out var st)) stationCols.Add(new StationColumn(idx, st.StationCode, st));
-            else errors.Add(new ImportError(1, code, $"Trạm '{code}' không có trong danh sách công đoạn."));
+            else errors.Add(new ImportError(1, code, "không có trong danh sách công đoạn."));
         }
         result.Stations = stationCols.Select(c => c.Code).Distinct().ToList();
+
+        // File phải đủ cột của mọi trạm đang hoạt động (Metal002 ... Metal024); cột trạm ngưng hoạt động không bắt buộc.
+        var present = stationHeaders.Select(h => h.code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = allStations.Where(s => s.IsActive && !present.Contains(s.StationCode))
+            .Select(s => s.StationCode).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        if (missing.Count > 0)
+            errors.Add(new ImportError(1, null, $"Thiếu cột trạm: {string.Join(", ", missing.Select(c => $"\"{c}\""))}."));
 
         if (errors.Count > 0) return result;
 
@@ -81,38 +86,45 @@ public class CapacityImportService(AppDbContext db) : ICapacityImportService
             var dwgNo = Cell(dwgNoIdx);
             var rowOk = true;
 
-            if (itemNo.Length == 0) { errors.Add(new ImportError(rowNo, "item_no", "item_no bị trống.")); rowOk = false; }
-            else if (itemNo.Length > 50) { errors.Add(new ImportError(rowNo, "item_no", "item_no dài quá 50 ký tự.")); rowOk = false; }
+            if (itemNo.Length == 0) { errors.Add(new ImportError(rowNo, "item_no", EmptyMessage)); rowOk = false; }
+            else if (itemNo.Length > 50) { errors.Add(new ImportError(rowNo, "item_no", "dài quá 50 ký tự.")); rowOk = false; }
             else if (seenItemNo.TryGetValue(itemNo, out var firstRow))
-            { errors.Add(new ImportError(rowNo, "item_no", $"item_no '{itemNo}' trùng với dòng {firstRow}.")); rowOk = false; }
+            { errors.Add(new ImportError(rowNo, "item_no", $"\"{itemNo}\" trùng với dòng {firstRow}.")); rowOk = false; }
             else seenItemNo[itemNo] = rowNo;
 
-            if (dwgNo.Length > 50) { errors.Add(new ImportError(rowNo, "dwg_no", "dwg_no dài quá 50 ký tự.")); rowOk = false; }
+            if (dwgNo.Length == 0) { errors.Add(new ImportError(rowNo, "dwg_no", EmptyMessage)); rowOk = false; }
+            else if (dwgNo.Length > 50) { errors.Add(new ImportError(rowNo, "dwg_no", "dài quá 50 ký tự.")); rowOk = false; }
 
             var times = new Dictionary<int, decimal>();
             foreach (var col in stationCols)
             {
                 var raw = Cell(col.Index);
-                if (raw.Length == 0) continue;
+                if (raw.Length == 0)
+                {
+                    // Trạm đang hoạt động phải có giá trị (0 = item không đi qua trạm); trạm ngưng hoạt động được để trống.
+                    if (col.Station.IsActive)
+                    { errors.Add(new ImportError(rowNo, col.Code, "không được để trống.")); rowOk = false; }
+                    continue;
+                }
 
                 if (!decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
-                { errors.Add(new ImportError(rowNo, col.Code, $"Giá trị '{raw}' không phải số.")); rowOk = false; continue; }
+                { errors.Add(new ImportError(rowNo, col.Code, $"\"{raw}\" không phải số.")); rowOk = false; continue; }
                 if (v < 0)
-                { errors.Add(new ImportError(rowNo, col.Code, $"Giá trị '{raw}' không được âm.")); rowOk = false; continue; }
+                { errors.Add(new ImportError(rowNo, col.Code, $"\"{raw}\" không được âm.")); rowOk = false; continue; }
                 if (v == 0) continue;
                 if (v > MaxTime || decimal.Round(v, 4) != v)
-                { errors.Add(new ImportError(rowNo, col.Code, $"Giá trị '{raw}' vượt quá giới hạn (tối đa {MaxTime}, 4 chữ số thập phân).")); rowOk = false; continue; }
+                { errors.Add(new ImportError(rowNo, col.Code, $"\"{raw}\" vượt quá giới hạn (tối đa {MaxTime}, 4 chữ số thập phân).")); rowOk = false; continue; }
                 if (!col.Station.IsActive)
-                { errors.Add(new ImportError(rowNo, col.Code, $"Trạm '{col.Code}' đang ngưng hoạt động.")); rowOk = false; continue; }
+                { errors.Add(new ImportError(rowNo, col.Code, "trạm đang ngưng hoạt động, chỉ được nhập 0 hoặc để trống.")); rowOk = false; continue; }
 
                 times[col.Station.Id] = v;
             }
 
-            if (rowOk) parsed.Add(new ParsedRow(rowNo, itemNo, dwgNo.Length == 0 ? null : dwgNo, times));
+            if (rowOk) parsed.Add(new ParsedRow(rowNo, itemNo, dwgNo, times));
         }
 
         // File chỉ có header: không có gì để import → báo lỗi thay vì "thành công 0 dòng".
-        if (result.TotalRows == 0) errors.Add(new ImportError(1, null, "File không có dòng dữ liệu nào (chỉ có dòng header)."));
+        if (result.TotalRows == 0) errors.Add(new ImportError(1, null, "File không có dòng dữ liệu nào (chỉ có dòng tiêu đề)."));
         if (errors.Count > 0) return result;
 
         // ---------- So sánh với database ----------
