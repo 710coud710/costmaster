@@ -16,6 +16,12 @@ public class BomRowDto
     public int MaterialItemId { get; set; }
     /// <summary>material_item.material_no (cột "Material Item").</summary>
     public string MaterialNo { get; set; } = null!;
+    /// <summary>
+    /// Tên vật tư (cột "Material Name"): ProductName trong store getPriceProduct, khớp SKU = material_no.
+    /// Không lưu trong DB, điền sau khi phân trang (<c>IBomService.FillMaterialNamesAsync</c>).
+    /// null = SKU không có trong bảng giá; "" = có SKU nhưng store không ghi tên.
+    /// </summary>
+    public string? MaterialName { get; set; }
     /// <summary>material_item.weight (cột "Khối lượng phôi").</summary>
     public decimal? Weight { get; set; }
     /// <summary>material_item.bom (cột "BOM").</summary>

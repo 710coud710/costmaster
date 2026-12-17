@@ -23,6 +23,11 @@
     </form>
 </div>
 
+@if (Model.NameError is not null)
+{
+    <div class="alert alert-warning">@Model.NameError Cột Material Name tạm để trống.</div>
+}
+
 <div class="card">
     <div class="card-body">
         @* "Hiển thị N dòng" và "Tìm kiếm:" dùng GET: giữ sắp xếp, về trang 1.
@@ -61,8 +66,9 @@
                         <th>@Html.SortHeader(state, "ItemNo", "itemNo")</th>
                         <th>@Html.SortHeader(state, "DWGNo", "dwgNo")</th>
                         <th>@Html.SortHeader(state, "Material Item", "materialNo")</th>
+                        @* Tên lấy từ store giá (không có trong DB) nên không sắp xếp / tìm kiếm theo cột này. *@
+                        <th>Material Name</th>
                         <th class="num">@Html.SortHeader(state, "Khối lượng phôi", "weight")</th>
-                        <th>Tên</th>
                         <th class="num">@Html.SortHeader(state, "BOM", "bom")</th>
                     </tr>
                 </thead>
@@ -70,7 +76,7 @@
                     @if (Model.Rows.Count == 0)
                     {
                         <tr>
-                            <td colspan="6" class="text-center text-muted py-4">
+                            <td colspan="7" class="text-center text-muted py-4">
                                 @if (string.IsNullOrWhiteSpace(q.Search))
                                 {
                                     <text>Không có dữ liệu.</text>
@@ -92,6 +98,16 @@
                             <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="Xem / sửa vật tư của product">@r.ItemNo</a></td>
                             <td>@r.DwgNo</td>
                             <td>@r.MaterialNo</td>
+                            <td>
+                                @if (r.MaterialName is not null)
+                                {
+                                    @r.MaterialName
+                                }
+                                else if (Model.NameError is null)
+                                {
+                                    <span class="text-muted small" title="SKU này không có trong bảng giá (getPriceProduct); bấm Tính sẽ báo &quot;chưa có giá&quot;.">(không có trong bảng giá)</span>
+                                }
+                            </td>
                             <td class="num">@Fmt.Num(r.Weight)</td>
                             <td class="num">@Fmt.Num(r.Bom)</td>
                         </tr>

@@ -11,6 +11,12 @@ public interface IBomService
     Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q);
 
     /// <summary>
+    /// Điền Material Name cho các dòng (thường là một trang) từ store getPriceProduct, khớp SKU = material_no.
+    /// Trả về null nếu đọc được store; không gọi được store → trả về thông báo lỗi, tên để trống.
+    /// </summary>
+    Task<string?> FillMaterialNamesAsync(IReadOnlyList<BomRowDto> rows);
+
+    /// <summary>
     /// Tính riêng từng item (dùng toàn bộ material_item của item) và thêm vào results_cost trong một transaction.
     /// Mỗi item chỉ tính 1 lần: item đã có kết quả → BadRequestException, không ghi gì.
     /// Item không tồn tại / chưa có vật tư / không gọi được store giá → BadRequestException, không ghi gì.

@@ -48,6 +48,25 @@ public class BomService(AppDbContext db, IPriceProductService priceProducts, ICu
         return sorted.ThenBy(x => x.ItemId).ThenBy(x => x.MaterialItemId).ToPagedAsync(q);
     }
 
+    public async Task<string?> FillMaterialNamesAsync(IReadOnlyList<BomRowDto> rows)
+    {
+        if (rows.Count == 0) return null;
+        List<PriceProductDto> quotes;
+        try { quotes = await priceProducts.GetAllAsync(); }
+        catch (BadRequestException ex) { return ex.Message; }
+
+        // Cùng cách khớp với lúc Tính: bỏ khoảng trắng hai đầu, không phân biệt hoa thường.
+        // Một SKU có nhiều tên khác nhau (hiện chưa có) → ghi cả, ngăn bằng " / "; SKU có mà tên trống → "".
+        var names = quotes.Where(r => !string.IsNullOrWhiteSpace(r.SKU))
+            .GroupBy(r => r.SKU!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key,
+                g => string.Join(" / ", g.Select(r => r.ProductName?.Trim()).Where(n => !string.IsNullOrEmpty(n)).Distinct()),
+                StringComparer.OrdinalIgnoreCase);
+        foreach (var r in rows)
+            r.MaterialName = names.GetValueOrDefault(r.MaterialNo.Trim());
+        return null;
+    }
+
     public async Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds)
     {
         var ids = itemIds.Distinct().ToList();

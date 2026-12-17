@@ -266,6 +266,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 | ItemNo | `item.Item_no` | Link sang trang chi tiết Product (thêm / sửa vật tư ở đó) |
 | DWGNo | `item.dwg_no` | |
 | Material Item | `material_item.material_no` | |
+| Material Name | `ProductName` của store `getPriceProduct`, khớp `SKU = material_no` | Không lưu trong DB, xem dưới |
 | Khối lượng phôi | `material_item.weight` | Căn phải, bỏ số 0 thừa |
 | BOM | `material_item.bom` | Căn phải, bỏ số 0 thừa |
 
@@ -273,6 +274,16 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
   - Trên bảng: **Hiển thị [N] dòng** (10 / 25 / 50 / 100, mặc định 10; đổi là tải lại ngay, về trang 1) và **Tìm kiếm:** theo ItemNo, DWGNo, Material Item (Enter để tìm; bấm dấu x trong ô khi đang lọc → bỏ lọc).
   - Dưới bảng: "Dòng x đến y trong tổng z dòng" và phân trang **Trước / 1 2 … / Sau** (vẫn hiện khi chỉ có 1 trang). Không có dòng nào → "Không có dữ liệu" (có tìm kiếm thì trong bảng ghi "Không tìm thấy dòng nào phù hợp.").
 - Bấm tiêu đề cột để sắp xếp (xem 7.3). Mặc định theo thứ tự thêm item; vật tư của cùng item theo thứ tự thêm.
+
+**Cột Material Name** (`BomService.FillMaterialNamesAsync`):
+
+- Mỗi lần mở trang gọi store `QES.dbo.getPriceProduct` **một lần** (chỉ khi trang có dòng). Tên được điền cho các dòng của trang đang xem, sau khi lọc / sắp xếp / phân trang trong SQL.
+- Khớp giống lúc Tính: `SKU = material_no`, bỏ khoảng trắng hai đầu, không phân biệt hoa thường.
+- SKU có nhiều tên khác nhau (hiện chưa có) → ghi cả, ngăn bằng " / ".
+- SKU không có trong store → chữ mờ "(không có trong bảng giá)" (bấm Tính item đó sẽ báo "chưa có giá"). SKU có mà tên trống → ô trống.
+- Tên không có trong DB nên **không sắp xếp và không tìm kiếm** theo cột này.
+- Không gọi được store → danh sách vẫn hiện, cột để trống, cảnh báo vàng "Không lấy được bảng giá (getPriceProduct): … Cột Material Name tạm để trống."
+
 **Chọn dòng** (cột checkbox đầu bảng):
 
 - **Chọn theo item**: tick 1 dòng thì mọi dòng cùng item (trên trang) được tick theo; bỏ tick 1 dòng thì bỏ cả nhóm. Dòng đang chọn được tô nền.
@@ -295,7 +306,6 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - **Quy tắc làm tròn** 3 chi phí trên: làm tròn **tổng** đến hàng đơn vị VND như `ROUND(x, 0)` của Excel, `.5` làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921). Làm tròn trước khi lưu `results_cost` (hàm `BomService.RoundVnd`).
 - Thành công → thông báo "Đã tính và lưu N item." (có item không lưu được thì thêm "Chưa lưu (thiếu chi phí, vẫn ở trang BOM): …") và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` của các item đã lưu (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
 - Hai lần Tính cùng lúc cho cùng item (vi phạm UNIQUE) → rollback, báo "Item vừa được tính ở thao tác khác...".
-- Chưa có cột Material Name vì bảng `material_item` chưa lưu `material_name` (xem 6.4, 11).
 
 ### 5.7. Kết quả tính — `/Bom/Result?itemIds=...`
 
@@ -307,9 +317,9 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 - Dòng 1 tiêu đề, dòng 2 số item / thời điểm tính / người tính / thời điểm xuất; dòng 4–5 header 2 dòng như trên web; dữ liệu từ dòng 6.
 - Số ghi dạng **số** (tính toán được trong Excel): tiền `#,##0`, giá trạm `#,##0.00`, % dạng `0.00%`; viền mỏng; cố định header + cột Item khi cuộn. Không tô màu.
 - Không có item hợp lệ → về Lịch sử tính kèm lỗi.
-- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item) · `Item説明` (để trống, sau bổ sung tên) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **tỉ giá** × (1 + **% cộng thêm** / 100), 2) (ban đầu 26,266 và 5% = Excel `=ROUND(E/$H$1*1.05,2)`), định dạng kế toán `$`. Tỉ giá và % cộng thêm lấy từ `system_config` **lúc tính** của từng item (5.10). Có AutoFilter, cố định dòng header.
+- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item) · `Item Name` (= DWG No của item, `item.dwg_no`; trống thì để trống) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **tỉ giá** × (1 + **% cộng thêm** / 100), 2) (ban đầu 26,266 và 5% = Excel `=ROUND(E/$H$1*1.05,2)`), định dạng kế toán `$`. Tỉ giá và % cộng thêm lấy từ `system_config` **lúc tính** của từng item (5.10). Có AutoFilter, cố định dòng header.
 
-**2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Tỉ giá** — cùng cột Item / Item Name / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `PricingConfig.UsdOf` cho web và Excel.
+**2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Giá bán kinh doanh** (sheet "Tỉ giá") — cùng cột Item / Item Name (DWG No) / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `PricingConfig.UsdOf` cho web và Excel.
 
 **Cấu hình lúc tính:** giá nhân công ("Đơn giá …/phút"), tỉ giá và "+…%" trên trang kết quả / Excel là giá trị `system_config` có hiệu lực tại `results_cost.create_at` của từng item (5.10), nên đổi cấu hình sau đó không làm đổi báo giá cũ. Xem cùng lúc các item tính trước / sau một lần đổi cấu hình → ô header ghi các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "1 USD = 26,266 / 26,500 VND", "+5% / +6%"), rê chuột thấy ghi chú; giá từng dòng vẫn tính theo cấu hình riêng của item.
 
@@ -580,7 +590,7 @@ Triển khai IIS:
 - Cố định hẳn bảng kết quả trong Lịch sử: thêm bảng chi tiết (vd. `results_cost_station`: item, trạm, thời gian, giá trạm lúc tính) để cột Metal / Total không đổi khi import lại năng lực hoặc đổi giá trạm.
 - Khi cần nhiều trạng thái cho kết quả (đang duyệt / đã báo giá...): thêm cột `status` vào `results_cost` (hoặc bảng báo giá), không đặt cờ vào `item`.
 - Tìm kiếm `LIKE '%x%'` ở BOM / Lịch sử không dùng được index; dữ liệu rất lớn mà chậm thì chuyển sang tìm theo tiền tố hoặc Full-Text Search.
-- Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (khi đó trang BOM có thể thêm cột Material Name).
+- Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (cột Material Name trên trang BOM hiện lấy từ store giá, xem 5.6).
 - Xuất Excel danh sách Products / Stations.
 - Lịch sử import (ai import, lúc nào, kết quả).
 - Đưa Bootstrap Icons vào `wwwroot/lib` để chạy được không cần Internet.

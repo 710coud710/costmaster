@@ -27,11 +27,15 @@ public class BomController(IBomService bomService) : AppController
             result = await bomService.GetListAsync(q);
         }
 
+        // Tên vật tư lấy từ store giá cho các dòng của trang đang xem; store lỗi thì danh sách vẫn hiện.
+        var nameError = await bomService.FillMaterialNamesAsync(result.Items);
+
         return View(new BomIndexViewModel
         {
             Query = q,
             Rows = result.Items,
             State = ListState.From(q, result),
+            NameError = nameError,
         });
     }
 

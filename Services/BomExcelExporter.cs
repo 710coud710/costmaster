@@ -126,7 +126,7 @@ public static class BomExcelExporter
     }
 
     /// <summary>
-    /// Sheet "Tỉ giá": mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item No = Item, Item No説明 (để trống, sau bổ sung tên),
+    /// Sheet "Tỉ giá" (tab "Giá bán kinh doanh" trên web): mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item, Item Name = DWG No,
     /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) theo cấu hình lúc tính của item
     /// (<see cref="DTOs.Config.PricingConfig.UsdOf"/>, = công thức Excel =ROUND(E/$H$1*1.05,2) với 26,266 và +5%).
     /// </summary>
@@ -147,6 +147,7 @@ public static class BomExcelExporter
             foreach (var tier in tiers)
             {
                 ws.Cell(row, 1).Value = r.ItemNo;
+                ws.Cell(row, 2).Value = r.DwgNo;
                 ws.Cell(row, 3).Value = tier.Quantity;
                 var vnd = tier.PriceOf(basePrice);
                 SetMoney(ws.Cell(row, 4), vnd);
