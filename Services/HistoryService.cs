@@ -1,17 +1,16 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
-using costmaster.DTOs.History;
-using costmaster.Services.Interfaces;
+using costmaster.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace costmaster.Services;
 
-/// <summary>Tab Lịch sử tính: đọc lại các kết quả đã lưu trong results_cost.</summary>
-public class HistoryService(AppDbContext db) : IHistoryService
+/// <summary>Màn hình Lịch sử tính: đọc lại các kết quả đã lưu trong results_cost.</summary>
+public class HistoryService(AppDbContext db)
 {
     /// <summary>Giờ Việt Nam = UTC+7 (không có giờ mùa hè); DB lưu UTC.</summary>
     private static readonly TimeSpan VnOffset = TimeSpan.FromHours(7);
 
+    /// <summary>Kết quả đã tính (results_cost JOIN item): tìm kiếm, lọc theo ngày tính, sắp xếp, phân trang.</summary>
     public Task<PagedResult<HistoryRowDto>> GetListAsync(HistoryQuery q)
     {
         var query =

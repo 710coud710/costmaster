@@ -33,14 +33,14 @@
         </div>
 
         <div class="navbar-right">
-            @* Đổi ngôn ngữ: POST /Language/Set (cookie) rồi quay lại đúng trang, kể cả tab đang mở (#pane-...). *@
+            @* Đổi ngôn ngữ: POST /Home/SetLanguage (cookie) rồi quay lại đúng trang, kể cả tab đang mở (#pane-...). *@
             <div class="dropdown lang-switch">
                 <button type="button" class="lang-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
                         title="@L["Layout.Language"]" aria-label="@L["Layout.Language"]">
                     <i class="bi bi-translate"></i>
                     <span>@currentLang.Name</span>
                 </button>
-                <form method="post" asp-controller="Language" asp-action="Set" class="dropdown-menu dropdown-menu-end" id="langForm">
+                <form method="post" asp-controller="Home" asp-action="SetLanguage" class="dropdown-menu dropdown-menu-end" id="langForm">
                     <input type="hidden" name="returnUrl" value="@langReturnUrl" />
                     @foreach (var lang in AppLanguages.All)
                     {
@@ -73,10 +73,6 @@
 
                 @* <div class="menu-heading">MAIN MENU</div> *@
 
-                @* <a asp-controller="Home" asp-action="Index" class="sidebar-link @Html.ActiveIf("Home")" title="Dashboard">
-                    <i class="bi bi-house-door"></i>
-                    <span>Dashboard</span>
-                </a> *@
                 <a asp-controller="Bom" asp-action="Index" class="sidebar-link @Html.ActiveIf("Bom")" title="@L["Menu.QuoteEstimate"]">
                     <i class="bi bi-layers"></i>
                     <span>@L["Menu.QuoteEstimate"]</span>

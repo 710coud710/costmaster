@@ -1,18 +1,17 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
-using costmaster.DTOs.Items;
-using costmaster.Entities;
-using costmaster.Exceptions;
-using costmaster.Localization;
-using costmaster.Services.Interfaces;
+using costmaster.Helpers;
+using costmaster.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : IItemService
+/// <summary>Màn hình Products: item (item), công đoạn của item (wo_config), vật tư của item (material_item).</summary>
+public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
-    private IQueryable<ItemDto> Query() => db.Items.AsNoTracking().Select(x => new ItemDto
+    // ==================== Item ====================
+
+    private IQueryable<ItemDto> ItemQuery() => db.Items.AsNoTracking().Select(x => new ItemDto
     {
         Id = x.Id, ItemNo = x.ItemNo, DwgNo = x.DwgNo, Description = x.Description,
         CreateAt = x.CreateAt, UpdateAt = x.UpdateAt,
@@ -24,7 +23,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : 
 
     public Task<PagedResult<ItemDto>> GetListAsync(QueryParams q)
     {
-        var query = Query();
+        var query = ItemQuery();
         if (!string.IsNullOrWhiteSpace(q.Search))
         {
             var s = q.Search.Trim();
@@ -48,29 +47,19 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : 
     }
 
     public async Task<ItemDto> GetByIdAsync(int id)
-        => await Query().FirstOrDefaultAsync(x => x.Id == id)
+        => await ItemQuery().FirstOrDefaultAsync(x => x.Id == id)
            ?? throw new NotFoundException(L["Product.NotFoundById", id]);
 
-    public async Task<ItemDto> CreateAsync(ItemRequest req)
-    {
-        var itemNo = req.ItemNo.Trim();
-        await EnsureUniqueAsync(itemNo, null);
-
-        var entity = new Item { ItemNo = itemNo, DwgNo = req.DwgNo?.Trim(), Description = req.Description?.Trim() };
-        db.Items.Add(entity);
-        await db.SaveChangesAsync();
-        return await GetByIdAsync(entity.Id);
-    }
-
-    public async Task<ItemDto> UpdateAsync(int id, ItemRequest req)
+    public async Task<ItemDto> UpdateAsync(int id, ItemFormModel form)
     {
         var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException(L["Product.NotFoundById", id]);
-        var itemNo = req.ItemNo.Trim();
-        await EnsureUniqueAsync(itemNo, id);
+        var itemNo = form.ItemNo.Trim();
+        if (await db.Items.AnyAsync(x => x.ItemNo == itemNo && x.Id != id))
+            throw new ConflictException(L["Product.ItemNoExists", itemNo]);
 
         entity.ItemNo = itemNo;
-        entity.DwgNo = req.DwgNo?.Trim();
-        entity.Description = req.Description?.Trim();
+        entity.DwgNo = form.DwgNo?.Trim();
+        entity.Description = form.Description?.Trim();
         await db.SaveChangesAsync();
         return await GetByIdAsync(id);
     }
@@ -89,9 +78,183 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L) : 
         await tx.CommitAsync();
     }
 
-    private async Task EnsureUniqueAsync(string itemNo, int? excludeId)
+    private async Task EnsureItemExistsAsync(int itemId)
     {
-        if (await db.Items.AnyAsync(x => x.ItemNo == itemNo && x.Id != excludeId))
-            throw new ConflictException(L["Product.ItemNoExists", itemNo]);
+        if (!await db.Items.AnyAsync(i => i.Id == itemId))
+            throw new NotFoundException(L["Product.NotFoundById", itemId]);
+    }
+
+    // ==================== Công đoạn (wo_config) ====================
+
+    private const decimal MaxTime = 999999.9999m; // DECIMAL(10,4)
+
+    private IQueryable<WoConfigDto> WoConfigQuery() =>
+        from w in db.WoConfigs.AsNoTracking()
+        join i in db.Items on w.ItemId equals i.Id into gi
+        from i in gi.DefaultIfEmpty()
+        join s in db.Stations on w.StationId equals s.Id into gs
+        from s in gs.DefaultIfEmpty()
+        select new WoConfigDto
+        {
+            Id = w.Id, ItemId = w.ItemId, ItemNo = i != null ? i.ItemNo : null,
+            StationId = w.StationId, StationCode = s != null ? s.StationCode : null,
+            StationName = s != null ? s.StationName : null,
+            StationActive = s != null && s.IsActive,
+            Time = w.Time, CreateAt = w.CreateAt, UpdateAt = w.UpdateAt,
+        };
+
+    public async Task<List<WoConfigDto>> GetWoConfigsAsync(int itemId)
+    {
+        await EnsureItemExistsAsync(itemId);
+        return await WoConfigQuery().Where(x => x.ItemId == itemId)
+            .OrderBy(x => x.StationCode).ThenBy(x => x.Id).ToListAsync();
+    }
+
+    /// <summary>Trạm đang hoạt động mà item chưa có công đoạn (để chọn khi thêm).</summary>
+    public async Task<List<StationOptionDto>> GetAvailableStationsAsync(int itemId)
+        => await db.Stations.AsNoTracking()
+            .Where(s => s.IsActive && !db.WoConfigs.Any(w => w.ItemId == itemId && w.StationId == s.Id))
+            .OrderBy(s => s.StationCode)
+            .Select(s => new StationOptionDto { Id = s.Id, StationCode = s.StationCode, StationName = s.StationName })
+            .ToListAsync();
+
+    public async Task<WoConfigDto> GetWoConfigAsync(int id)
+        => await WoConfigQuery().FirstOrDefaultAsync(x => x.Id == id)
+           ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
+
+    public async Task<WoConfigDto> CreateWoConfigAsync(WoConfigAddModel form)
+    {
+        await ValidateWoConfigAsync(form.ItemId, form.StationId!.Value, form.Time, null);
+        var entity = new WoConfig { ItemId = form.ItemId, StationId = form.StationId.Value, Time = form.Time!.Value };
+        db.WoConfigs.Add(entity);
+        await db.SaveChangesAsync();
+        return await GetWoConfigAsync(entity.Id);
+    }
+
+    /// <summary>Chỉ sửa time; item và trạm giữ nguyên như bản ghi hiện có.</summary>
+    public async Task<WoConfigDto> UpdateWoConfigTimeAsync(int id, decimal? time)
+    {
+        var entity = await db.WoConfigs.FindAsync(id)
+                     ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
+        await ValidateWoConfigAsync(entity.ItemId, entity.StationId, time, entity);
+        entity.Time = time!.Value;
+        await db.SaveChangesAsync();
+        return await GetWoConfigAsync(id);
+    }
+
+    public async Task DeleteWoConfigAsync(int id)
+    {
+        var entity = await db.WoConfigs.FindAsync(id)
+                     ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
+        db.WoConfigs.Remove(entity);
+        await db.SaveChangesAsync();
+    }
+
+    /// <param name="current">Bản ghi đang sửa (null khi tạo mới).</param>
+    private async Task ValidateWoConfigAsync(int itemId, int stationId, decimal? time, WoConfig? current)
+    {
+        var t = time ?? throw new BadRequestException(L["WoConfig.TimeRequired"]);
+        if (t <= 0)
+            throw new BadRequestException(L["WoConfig.TimeGreaterThanZero"]);
+        if (t > MaxTime)
+            throw new BadRequestException(L["WoConfig.TimeMax", MaxTime]);
+        if (decimal.Round(t, 4) != t)
+            throw new BadRequestException(L["WoConfig.TimeMaxDecimals", 4]);
+
+        await EnsureItemExistsAsync(itemId);
+
+        var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(s => s.Id == stationId)
+                      ?? throw new NotFoundException(L["Station.NotFoundById", stationId]);
+        // Không thêm / chuyển công đoạn sang trạm đang ngưng; vẫn cho sửa time của công đoạn sẵn có.
+        if (!station.IsActive && (current is null || current.StationId != stationId))
+            throw new BadRequestException(L["WoConfig.StationInactive", station.StationCode]);
+
+        var excludeId = current?.Id ?? 0;
+        if (await db.WoConfigs.AnyAsync(w => w.ItemId == itemId && w.StationId == stationId && w.Id != excludeId))
+            throw new ConflictException(L["WoConfig.AlreadyExists", station.StationCode]);
+    }
+
+    // ==================== Vật tư (material_item) ====================
+
+    private const decimal MaxMaterialValue = 999999999999.999999m; // DECIMAL(18,6)
+
+    private IQueryable<MaterialItemDto> MaterialQuery() =>
+        from m in db.MaterialItems.AsNoTracking()
+        join i in db.Items on m.ItemId equals i.Id into gi
+        from i in gi.DefaultIfEmpty()
+        select new MaterialItemDto
+        {
+            Id = m.Id, ItemId = m.ItemId, ItemNo = i != null ? i.ItemNo : null,
+            MaterialNo = m.MaterialNo, Weight = m.Weight, Bom = m.Bom,
+            CreateAt = m.CreateAt, UpdateAt = m.UpdateAt,
+        };
+
+    public async Task<List<MaterialItemDto>> GetMaterialsAsync(int itemId)
+    {
+        await EnsureItemExistsAsync(itemId);
+        return await MaterialQuery().Where(x => x.ItemId == itemId).OrderBy(x => x.Id).ToListAsync();
+    }
+
+    public async Task<MaterialItemDto> GetMaterialAsync(int id)
+        => await MaterialQuery().FirstOrDefaultAsync(x => x.Id == id)
+           ?? throw new NotFoundException(L["Material.NotFoundById", id]);
+
+    public async Task<MaterialItemDto> CreateMaterialAsync(MaterialFormModel form)
+    {
+        await ValidateMaterialAsync(form, null);
+        var entity = new MaterialItem();
+        ApplyMaterial(entity, form);
+        db.MaterialItems.Add(entity);
+        await db.SaveChangesAsync();
+        return await GetMaterialAsync(entity.Id);
+    }
+
+    /// <summary>Sửa vật tư <c>form.Id</c> của item <c>form.ItemId</c>.</summary>
+    public async Task<MaterialItemDto> UpdateMaterialAsync(MaterialFormModel form)
+    {
+        var entity = await db.MaterialItems.FindAsync(form.Id)
+                     ?? throw new NotFoundException(L["Material.NotFoundById", form.Id]);
+        await ValidateMaterialAsync(form, form.Id);
+        ApplyMaterial(entity, form);
+        await db.SaveChangesAsync();
+        return await GetMaterialAsync(form.Id);
+    }
+
+    public async Task DeleteMaterialAsync(int id)
+    {
+        var entity = await db.MaterialItems.FindAsync(id)
+                     ?? throw new NotFoundException(L["Material.NotFoundById", id]);
+        db.MaterialItems.Remove(entity);
+        await db.SaveChangesAsync();
+    }
+
+    private static void ApplyMaterial(MaterialItem e, MaterialFormModel f)
+    {
+        e.ItemId = f.ItemId;
+        e.MaterialNo = f.MaterialNo.Trim();
+        e.Weight = f.Weight;
+        e.Bom = f.Bom;
+    }
+
+    /// <summary>weight, bom: số ≥ 0, tối đa 6 chữ số thập phân (không tự làm tròn); item phải còn; không trùng mã vật tư.</summary>
+    private async Task ValidateMaterialAsync(MaterialFormModel f, int? excludeId)
+    {
+        Check(f.Weight, L["Field.Weight"].Value);
+        Check(f.Bom, L["Field.Bom"].Value);
+
+        await EnsureItemExistsAsync(f.ItemId);
+
+        var materialNo = f.MaterialNo.Trim();
+        if (await db.MaterialItems.AnyAsync(m => m.ItemId == f.ItemId && m.MaterialNo == materialNo && m.Id != excludeId))
+            throw new ConflictException(L["Material.AlreadyExists", materialNo]);
+
+        void Check(decimal? v, string name)
+        {
+            if (v is null) return;
+            if (v < 0) throw new BadRequestException(L["Validation.NonNegative", name]);
+            if (v > MaxMaterialValue) throw new BadRequestException(L["Material.ValueTooLarge", name]);
+            if (decimal.Round(v.Value, 6) != v.Value)
+                throw new BadRequestException(L["Material.MaxDecimals", name, 6]);
+        }
     }
 }

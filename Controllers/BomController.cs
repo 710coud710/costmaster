@@ -1,16 +1,12 @@
-using costmaster.DTOs.Bom;
-using costmaster.Exceptions;
+using costmaster.Models;
 using costmaster.Services;
-using costmaster.Services.Interfaces;
-using costmaster.ViewModels.Bom;
-using costmaster.ViewModels.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace costmaster.Controllers;
 
-/// <summary>Trang Chi tiết BOM (material_item kèm ItemNo / DWGNo), nút Tính và trang kết quả.</summary>
-public class BomController(IBomService bomService) : AppController
+/// <summary>Màn hình BOM: danh sách vật tư (material_item kèm ItemNo / DWGNo), nút Tính, trang kết quả, xuất Excel.</summary>
+public class BomController(BomService bomService) : AppController
 {
     /// <summary>Số item tối đa mỗi lần Tính (một trang hiện tối đa 100 dòng).</summary>
     private const int MaxItems = 100;
@@ -92,7 +88,7 @@ public class BomController(IBomService bomService) : AppController
             return fromHistory ? RedirectToAction("Index", "History") : RedirectToAction(nameof(Index));
         }
         if (fromHistory) ViewData["ActiveMenu"] = "History";
-        return View(new BomResultViewModel { Stations = data.Stations, Rows = data.Rows });
+        return View(data);
     }
 
     // GET /Bom/Export?itemIds=1&itemIds=2 — tải bảng kết quả ra Excel (bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx).
@@ -105,10 +101,9 @@ public class BomController(IBomService bomService) : AppController
             Error(L["Result.NoResults"]);
             return RedirectToAction("Index", "History");
         }
-        var now = DateTime.UtcNow;
-        return File(BomExcelExporter.Build(data, now, L),
+        return File(bomService.ExportExcel(data),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            BomExcelExporter.FileName(now));
+            BomService.ExcelFileName(DateTime.UtcNow));
     }
 
     /// <summary>/Bom/Result?itemIds=1&amp;itemIds=2 (route values không tự tách mảng thành nhiều tham số).</summary>

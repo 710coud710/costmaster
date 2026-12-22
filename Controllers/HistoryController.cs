@@ -1,14 +1,12 @@
 using System.Globalization;
-using costmaster.DTOs.History;
-using costmaster.Services.Interfaces;
-using costmaster.ViewModels.History;
-using costmaster.ViewModels.Shared;
+using costmaster.Models;
+using costmaster.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace costmaster.Controllers;
 
-/// <summary>Tab Lịch sử tính: tra cứu các item đã tính (results_cost), mở lại bảng kết quả.</summary>
-public class HistoryController(IHistoryService history) : AppController
+/// <summary>Màn hình Lịch sử tính: tra cứu các item đã tính (results_cost), mở lại bảng kết quả.</summary>
+public class HistoryController(HistoryService history) : AppController
 {
     // GET /History?search=&from=&to=&page=&pageSize=&sortBy=&sortDir=
     public async Task<IActionResult> Index([FromQuery] HistoryQuery q)

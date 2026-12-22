@@ -20,7 +20,8 @@ Dữ liệu quản lý (chi tiết bảng xem [`DATABASE.md`](./DATABASE.md)):
 
 Phạm vi phiên bản hiện tại:
 
-- CRUD 4 bảng qua giao diện web.
+- Products: sửa / xóa item, thêm / sửa / xóa công đoạn và vật tư qua giao diện web; item mới được tạo bằng import capacity.
+- Stations: chỉ sửa giá công đoạn (danh mục trạm do script tạo sẵn).
 - Import CSV có bước **xem trước** (preview) trước khi ghi.
 - Danh sách có phân trang, tìm kiếm, sắp xếp.
 - Trang **BOM**: chọn dòng + nút **Tính** lưu kết quả vào `results_cost` và mở trang kết quả; công thức Đơn giá / Phân loại bổ sung sau (xem 5.6, 5.7).
@@ -48,7 +49,6 @@ NuGet packages:
 
 ```
 Microsoft.EntityFrameworkCore.SqlServer      8.*
-Microsoft.EntityFrameworkCore.Design         8.*
 ClosedXML                                    0.105.*   # xuất Excel bảng kết quả tính (MIT)
 ```
 
@@ -65,16 +65,17 @@ Trình duyệt (HTML form, link, jQuery)
 ┌──────────────────────────┐
 │  Controllers (MVC)       │  Nhận request, kiểm tra ModelState, chọn View / Redirect
 ├──────────────────────────┤
-│  Views (Razor .cshtml)   │  Render HTML theo ViewModel
+│  Views (Razor .cshtml)   │  Render HTML theo model
 ├──────────────────────────┤
-│  Services                │  Nghiệp vụ, kiểm tra ràng buộc, import CSV
+│  Services                │  Nghiệp vụ, kiểm tra ràng buộc, import, Excel
 ├──────────────────────────┤
 │  Data (AppDbContext)     │  EF Core → SQL Server
 └──────────────────────────┘
 ```
 
+- **Mỗi màn hình có 1 controller + 1 service** (vd. `ItemsController` → `ItemService`). Hàm dùng chung để `public` trong service của màn hình sở hữu nó, service khác inject và gọi sang: `BomService` gọi `PriceProductService.GetAllAsync` (bảng giá) và `SystemConfigService.LoadAsync` (cấu hình giá). Service là class cụ thể (không interface), đăng ký `AddScoped<XxxService>()`.
 - **Controller** không dùng `AppDbContext` trực tiếp, chỉ gọi Service. Mọi controller kế thừa `AppController` (`Success()` / `Error()` / `Info()` ghi thông báo vào `TempData`; `LocalOrNull()` chỉ nhận `returnUrl` nội bộ).
-- **View** chỉ nhận **ViewModel**, không nhận Entity. Service nhận / trả **DTO** (`DTOs/`); controller chuyển giữa ViewModel và DTO.
+- **Model** (`Models/`): một model dùng chung cho view và service — form bind thẳng vào model, service nhận / trả model đó, không có lớp DTO riêng. **Entity** (`Models/Entities.cs`) chỉ dùng trong service, không đưa ra view.
 - Service báo lỗi nghiệp vụ bằng exception (`NotFoundException`, `ConflictException`, `BadRequestException`); controller bắt và chuyển thành lỗi trên form hoặc thông báo (xem mục 7).
 - Riêng import: Service **không ném exception** mà trả danh sách lỗi trong kết quả; `ImportController` bắt thêm `DbUpdateException` khi Confirm (ghi đồng thời).
 
@@ -82,48 +83,51 @@ Trình duyệt (HTML form, link, jQuery)
 
 ```
 costmaster/
-├── Controllers/
-│   ├── AppController.cs             # Controller cơ sở: Success() / Error() / Info() ghi TempData, LocalOrNull()
-│   ├── HomeController.cs            # Dashboard, Error (cả 404)
-│   ├── ItemsController.cs           # Products + vật tư + công đoạn của item
-│   ├── StationsController.cs
-│   ├── ImportController.cs          # Upload File (capacity, BOM)
-│   ├── BomController.cs             # Chi tiết BOM (item kèm vật tư) + nút Tính
-│   ├── PriceProductsController.cs   # Tra cứu bảng giá (store getPriceProduct)
-│   ├── HistoryController.cs         # Lịch sử tính (results_cost)
-│   └── LanguageController.cs        # Đổi ngôn ngữ (cookie), xem 5.11
+├── Controllers/                      # 1 controller / màn hình
+│   ├── AppController.cs              # Controller cơ sở: Success() / Error() / Info() ghi TempData, LocalOrNull()
+│   ├── BomController.cs              # Chi tiết BOM, nút Tính, Kết quả, Xuất Excel
+│   ├── HistoryController.cs          # Lịch sử tính (results_cost)
+│   ├── ImportController.cs           # Upload File (capacity, BOM), file mẫu
+│   ├── ItemsController.cs            # Products + công đoạn + vật tư của item
+│   ├── PriceProductsController.cs    # Tra cứu bảng giá (store getPriceProduct)
+│   ├── StationsController.cs         # Danh sách công đoạn + sửa giá
+│   ├── SystemConfigController.cs     # Cấu hình giá
+│   └── HomeController.cs             # Trang lỗi (cả 404), đổi ngôn ngữ (5.11)
+├── Services/                         # 1 service / màn hình, class cụ thể (không interface)
+│   ├── BomService.cs                 # BOM, Tính, Kết quả, Xuất Excel (ClosedXML)
+│   ├── HistoryService.cs
+│   ├── ImportService.cs              # Đọc CSV / XLSX, file tạm, file mẫu, import capacity + BOM
+│   ├── ItemService.cs                # item + wo_config + material_item
+│   ├── PriceProductService.cs        # public GetAllAsync — BomService gọi sang
+│   ├── StationService.cs
+│   └── SystemConfigService.cs        # public LoadAsync — BomService gọi sang
+├── Models/
+│   ├── Entities.cs                   # Entity EF: Item, MaterialItem, Station, WoConfig, ResultCost, SystemConfig
+│   ├── Common.cs                     # QueryParams, PagedResult, ListState, ErrorViewModel, exception nghiệp vụ, CurrentUser (tạm "admin")
+│   └── BomModels.cs, HistoryModels.cs, ImportModels.cs, ItemModels.cs,
+│       PriceProductModels.cs, StationModels.cs, SystemConfigModels.cs   # model của từng màn hình
 ├── Views/
-│   ├── _ViewImports.cshtml
-│   ├── _ViewStart.cshtml
-│   ├── Shared/
-│   │   ├── _Layout.cshtml           # Header + sidebar + footer (từ QES)
-│   │   ├── _Layout.cshtml.css       # CSS riêng của layout (bundle ~/costmaster.styles.css)
-│   │   ├── _Alerts.cshtml           # Hiển thị TempData success / error
-│   │   ├── _Pager.cshtml            # Phân trang dùng chung
-│   │   ├── _ValidationScriptsPartial.cshtml
-│   │   └── Error.cshtml
-│   ├── Home/Index.cshtml            # Dashboard
-│   ├── Items/        Index, Create, Edit, Details, _Form
-│   ├── Stations/     Index, Create, Edit, _Form
-│   ├── Import/       Index, Preview
+│   ├── _ViewImports.cshtml, _ViewStart.cshtml
+│   ├── Shared/       _Layout (+ .cshtml.css), _Alerts, _Pager, _ValidationScriptsPartial, Error
 │   ├── Bom/          Index, Result
+│   ├── History/      Index
+│   ├── Import/       Index, Preview
+│   ├── Items/        Index, Details, Edit
 │   ├── PriceProducts/ Index
-│   └── History/      Index
-├── ViewModels/                       # Model cho View: form, danh sách, preview import, dashboard, BOM, Price Product, History, ListState (phân trang / sắp xếp)
-├── DTOs/                             # Dữ liệu vào / ra của Services: Common (QueryParams, PagedResult), Items, MaterialItems, Stations, WoConfigs, Import, Bom, PriceProducts, History
-├── Services/                         # Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, CsvParser, Dashboard, Bom, PriceProduct, History, CurrentUser (tạm "admin"); Interfaces/
-├── Helpers/                          # Fmt (giờ Việt Nam, định dạng số), HtmlHelpers (SortHeader, ActiveIf), ImportFileStore (file tạm import)
-├── Localization/                     # AppLanguages (vi, ja), JsonStringLocalizer (đọc Resources/Lang/*.json), SharedResource
+│   ├── Stations/     Index
+│   └── SystemConfig/ Index
+├── Helpers/
+│   ├── ViewHelpers.cs                # Fmt (giờ Việt Nam, định dạng số), SortHeader, ActiveIf
+│   └── Localization.cs               # AppLanguages (vi, ja), JsonStringLocalizer (đọc Resources/Lang/*.json), SharedResource
 ├── Resources/Lang/                   # vi.json, ja.json — bản dịch, key tiếng Anh (5.11)
 ├── Data/AppDbContext.cs
-├── Entities/
-├── Exceptions/
-├── Models/ErrorViewModel.cs
+├── database/QES_create_tables.sql    # Migration: tạo bảng + dữ liệu ban đầu (mục 9)
 ├── wwwroot/                          # css/site.css, js/site.js, lib/ (bootstrap, jquery, jquery-validation)
-├── database/QES_create_tables.sql    # Tạo bảng + dữ liệu trạm ban đầu
 ├── docs/                             # File CSV mẫu: capacity.csv, bom.csv (được copy khi publish)
 └── Program.cs
 ```
+
+Namespace theo thư mục: `costmaster.Controllers`, `costmaster.Services`, `costmaster.Models`, `costmaster.Helpers`, `costmaster.Data`.
 
 ## 5. Giao diện
 
@@ -140,7 +144,6 @@ Menu sidebar:
 
 | Nhóm | Mục | Icon | Đường dẫn |
 |---|---|---|---|
-| MAIN MENU | ~~Dashboard~~ (tạm ẩn) | `bi-house-door` | `/Home` (vẫn mở trực tiếp được) |
 | MAIN MENU | Upload File | `bi-cloud-upload` | `/Import` |
 | MAIN MENU | BOM — **trang mặc định** | `bi-layers` | `/` (= `/Bom`) |
 | MAIN MENU | Lịch sử tính | `bi-clock-history` | `/History` |
@@ -157,13 +160,10 @@ Thành phần dùng chung:
 - **Bảng danh sách**: `table table-hover`, ô tìm kiếm + nút Tìm phía trên, phân trang phía dưới ("Hiển thị x–y / tổng"). Bấm tiêu đề cột để sắp xếp (các cột sắp xếp được xem 7.3). Riêng trang BOM dùng bố cục kiểu DataTables (xem 5.6).
 - **Ô nhập số** (Time, Weight, BOM): `type="number"`, dùng dấu chấm thập phân, có placeholder ví dụ (`vd. 17.2`). Gõ hoặc dán dấu phẩy sẽ tự đổi thành dấu chấm (`wwwroot/js/site.js`) để trình duyệt không hiểu `17,2` thành `172`.
 
-### 5.2. Dashboard — `/Home` (tạm ẩn)
+### 5.2. Trang mặc định — `/`
 
-> Tạm ẩn khỏi sidebar, giữ nguyên code. Trang mặc định `/` là BOM (route `{controller=Bom}`); logo QES và nút "Về trang chủ" ở trang lỗi đều về BOM.
-
-- Thẻ thống kê: số Products, số Stations (đang hoạt động / tổng), số cấu hình công đoạn, số vật tư. Bấm thẻ Products / Stations / Vật tư (BOM) để mở trang tương ứng.
-- Lối tắt: Upload File, danh sách Products, Thêm Product, danh sách Stations, Chi tiết BOM.
-- Khối **Cần bổ sung dữ liệu**: số Products chưa có công đoạn, số Products chưa có vật tư (badge vàng nếu > 0, xanh nếu = 0), số Stations đang ngưng hoạt động.
+- Trang mặc định `/` là **BOM** (route `{controller=Bom}`); logo QES và nút "Về trang chủ" ở trang lỗi đều về BOM.
+- Dashboard (`/Home`) **đã bỏ** → `/Home` trả trang 404.
 
 ### 5.3. Products — `/Items`
 
@@ -180,9 +180,9 @@ Thành phần dùng chung:
 | Thao tác | Sửa, Xóa |
 
 - Tìm theo Item No, Dwg No, Description. 20 dòng / trang.
-- Nút **Thêm Product**.
+- Không có nút Thêm: item được tạo qua **import capacity** (6.3).
 
-**Thêm / Sửa** (`/Items/Create`, `/Items/Edit/{id}`): form `Item No` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện ngay dưới ô), `Dwg No` (≤ 50), `Description` (≤ 255). Lưu thành công → chuyển tới **trang chi tiết** của product kèm thông báo. Nút Hủy / Quay lại: trang Thêm → danh sách; trang Sửa → trang chi tiết.
+**Sửa** (`/Items/Edit/{id}`): form `Item No` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện ngay dưới ô), `Dwg No` (≤ 50), `Description` (≤ 255). Lưu thành công → chuyển tới **trang chi tiết** của product kèm thông báo. Nút Hủy / Quay lại → trang chi tiết.
 
 **Chi tiết** (`/Items/Details/{id}`): đầu trang có nút Sửa / Xóa / Quay lại; thông tin item (Item No, Dwg No, Description, Tạo lúc, Cập nhật lúc) và tóm tắt Số trạm / Tổng thời gian / Số vật tư. Hai khu vực:
 
@@ -208,13 +208,11 @@ Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa cô
 
 ### 5.4. Stations — `/Stations`
 
-- **Danh sách**: Station Code, Station Name, Description, Trạng thái (badge Hoạt động / Ngưng), Giá công đoạn (VND/phút, sắp xếp được), Số item (số công đoạn dùng trạm), Ngày tạo (giờ Việt Nam), thao tác Sửa / Bật-Tắt / Xóa. Lọc theo trạng thái (Tất cả / Hoạt động / Ngưng — đổi lựa chọn là lọc ngay), tìm theo mã / tên / mô tả.
-- **Hiện tại (menu "Danh sách công đoạn")**: bảng chỉ hiện Mã, Tên, Giá công đoạn, Trạng thái, Ngày tạo và cột **Thao tác** có nút **Sửa**. Mặc định **25 dòng / trang**. Nút Thêm và các thao tác Sửa toàn bộ / Bật-Tắt / Xóa đang ẩn (các action vẫn còn).
-- **Sửa giá công đoạn** (`POST /Stations/EditCost`, form: `id`, `stationCost`, `returnUrl`): nút Sửa mở modal hiện trạm (chỉ đọc) và ô giá (số 0 – 999,999,999,999; để trống → NULL = chưa có giá). Chỉ đổi `station_cost`, sau đó quay lại đúng trang đang xem. Giá mới áp dụng cho các lần Tính sau; kết quả đã lưu trong `results_cost` không đổi.
-- **Thêm / Sửa**: `Station Code` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện dưới ô), `Station Name` (bắt buộc, ≤ 100), `Description` (≤ 255, để trống → lưu NULL), `Giá công đoạn (VND/phút)` (số ≥ 0, để trống → NULL = chưa có giá), `Hoạt động` (checkbox, mặc định bật).
-- **Bật / Tắt** (`POST /Stations/ToggleActive/{id}`): đổi `isactive`.
-- **Xóa** (`POST /Stations/Delete/{id}`): nếu trạm còn công đoạn → báo lỗi, gợi ý dùng Tắt thay vì xóa.
-- **Giữ trạng thái danh sách**: các nút Thêm / Sửa / Bật-Tắt / Xóa gửi kèm `returnUrl` = URL danh sách đang xem (tìm kiếm, trạng thái, sắp xếp, trang). Sau khi lưu, bật-tắt hoặc xóa (thành công hay báo lỗi), và khi bấm Hủy / Danh sách trên form → quay lại đúng URL đó. `returnUrl` không phải URL nội bộ → về `/Stations`.
+Menu "Danh sách công đoạn". Danh mục trạm do `database/QES_create_tables.sql` tạo sẵn; trên giao diện **chỉ sửa giá**, không thêm / sửa thông tin / bật-tắt / xóa trạm.
+
+- **Danh sách**: Station Code, Station Name, Giá công đoạn (VND/phút), Trạng thái (badge Hoạt động / Ngưng), Ngày tạo (giờ Việt Nam), cột **Thao tác** có nút **Sửa**. Sắp xếp theo Mã, Tên, Giá công đoạn, Ngày tạo. Mặc định **25 dòng / trang**. URL vẫn nhận `search` (mã / tên / mô tả) và `isActive` (`true` / `false`) dù trang không có ô nhập.
+- **Sửa giá công đoạn** (`POST /Stations/EditCost`, form: `id`, `stationCost`, `returnUrl`): nút Sửa mở modal hiện trạm (chỉ đọc) và ô giá (số 0 – 999,999,999,999; để trống → NULL = chưa có giá). Chỉ đổi `station_cost`, sau đó quay lại đúng URL danh sách đang xem (sắp xếp, trang); `returnUrl` không phải URL nội bộ → về `/Stations`. Giá mới áp dụng cho các lần Tính sau; kết quả đã lưu trong `results_cost` không đổi.
+- Muốn thêm trạm / đổi tên / ngưng trạm: sửa trực tiếp trong DB (hoặc thêm vào script `QES_create_tables.sql`).
 
 ### 5.5. Upload File — `/Import`
 
@@ -243,7 +241,7 @@ Luồng 2 bước:
    - Trang kiểm tra **không hiện thông tin bảng database** (không có số liệu tạo / cập nhật / xóa theo bảng, không có tên bảng).
    - **Có lỗi** → thông báo đỏ "File không hợp lệ: X / N dòng dữ liệu không hợp lệ" (lỗi ở tiêu đề → "dòng tiêu đề (dòng 1) không hợp lệ", kèm danh sách lỗi tiêu đề dạng `cột: nội dung`). Chỉ có nút "Chọn file khác"; xóa file tạm.
    - **Không lỗi** → thông báo xanh "File hợp lệ: N dòng hợp lệ. Dữ liệu chưa được ghi cho đến khi bấm Xác nhận import".
-   - **Bảng "Nội dung file"** (cả 2 trường hợp): xem trước file đúng theo cột của file, đọc bằng cùng `CsvParser` / cách đánh số dòng như service (dòng 1 = tiêu đề, bỏ dòng trống).
+   - **Bảng "Nội dung file"** (cả 2 trường hợp): xem trước file đúng theo cột của file, đọc bằng cùng `ImportService.ReadFileAsync` / cách đánh số dòng như bước kiểm tra (dòng 1 = tiêu đề, bỏ dòng trống).
      - Cột đầu: **Dòng**, trạng thái (✓ xanh = dòng hợp lệ, ✗ đỏ = dòng lỗi), **Lỗi** (chỉ khi có lỗi: các lỗi của dòng dạng `cột: nội dung`), rồi các cột của file.
      - Dòng lỗi nền đỏ; **ô sai** (cột ghi trong lỗi) đỏ đậm, rê chuột xem nội dung lỗi. Cột tiêu đề sai (vd. trạm không có) cũng tô đỏ.
      - Tiêu đề sai → dữ liệu chưa được kiểm tra, các dòng không có dấu ✓.
@@ -263,7 +261,7 @@ Luồng 2 bước:
 
 ### 5.6. BOM — `/Bom`
 
-Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này (Dashboard có đếm số Products chưa có vật tư). **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.5). Xem lại kết quả ở **Lịch sử tính** (5.9).
+Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này. **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.5). Xem lại kết quả ở **Lịch sử tính** (5.9).
 
 | Cột | Dữ liệu | Ghi chú |
 |---|---|---|
@@ -302,7 +300,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - Bấm Tính → **loading toàn màn hình** "Đang tính báo giá N item..." (chặn thao tác, nút bị khóa để không gửi 2 lần) cho đến khi sang trang kết quả / quay lại trang BOM kèm thông báo. Lớp loading dùng chung: `PageLoading.show(text)` / `hide()` trong `wwwroot/js/site.js` (tự ẩn khi quay lại trang bằng nút Back).
 - Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
 - **Mỗi item chỉ tính 1 lần, kết quả cố định** (không cập nhật, không xóa trên app). Item đã có kết quả (vd. tab cũ còn mở trang BOM) → báo "Item đã được tính trước đó: … (xem ở Lịch sử tính)", **không ghi gì**.
-- Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem). Chỉ **item đủ cả 3 chi phí** mới được thêm vào `results_cost` (một transaction, cùng `create_at` cho cả lượt, `create_by` = người dùng hiện tại — tạm thời luôn `admin`, lớp `Services/CurrentUser`). Item thiếu một chi phí (các trường hợp để trống bên dưới) → **không lưu**, vẫn ở trang BOM để tính lại sau khi bổ sung giá / thời gian; lý do hiện trong thông báo. Không item nào đủ → báo lỗi, ở lại trang BOM.
+- Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem). Chỉ **item đủ cả 3 chi phí** mới được thêm vào `results_cost` (một transaction, cùng `create_at` cho cả lượt, `create_by` = người dùng hiện tại — tạm thời luôn `admin`, hằng số `CurrentUser.Name` trong `Models/Common.cs`). Item thiếu một chi phí (các trường hợp để trống bên dưới) → **không lưu**, vẫn ở trang BOM để tính lại sau khi bổ sung giá / thời gian; lý do hiện trong thông báo. Không item nào đủ → báo lỗi, ở lại trang BOM.
 - **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn tổng đến hàng đơn vị (xem quy tắc làm tròn bên dưới). `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
   - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó trống → item không được lưu, các item khác vẫn tính; thông báo liệt kê item và lý do.
   - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
@@ -318,7 +316,7 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 
 Đầu trang: tiêu đề, số item, thời điểm tính (giờ Việt Nam; các item tính ở nhiều lần khác nhau → "tính từ … đến …"), người tính; nút **Lịch sử tính** và **Quay lại BOM**.
 
-**Xuất Excel** (nút trên đầu trang) — `GET /Bom/Export?itemIds=…` tải file `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx` (giờ Việt Nam) gồm đúng các item đang xem, cùng bố cục bảng (lớp `Services/BomExcelExporter`, thư viện ClosedXML):
+**Xuất Excel** (nút trên đầu trang) — `GET /Bom/Export?itemIds=…` tải file `bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx` (giờ Việt Nam) gồm đúng các item đang xem, cùng bố cục bảng (`BomService.ExportExcel`, thư viện ClosedXML):
 - Dòng 1 tiêu đề, dòng 2 số item / thời điểm tính / người tính / thời điểm xuất; dòng 4–5 header 2 dòng như trên web; dữ liệu từ dòng 6.
 - Số ghi dạng **số** (tính toán được trong Excel): tiền `#,##0`, giá trạm `#,##0.00`, % dạng `0.00%`; viền mỏng; cố định header + cột Item khi cuộn. Không tô màu.
 - Không có item hợp lệ → về Lịch sử tính kèm lỗi.
@@ -384,7 +382,7 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 
 ### 5.11. Đa ngôn ngữ (Tiếng Việt / 日本語)
 
-- **Nút đổi ngôn ngữ** trên header, ngay trước thông tin người dùng: biểu tượng `bi-translate` + tên ngôn ngữ đang dùng, bấm mở danh sách **Tiếng Việt / 日本語**. Chọn → `POST /Language/Set` (form: `code`, `returnUrl`) ghi cookie `.AspNetCore.Culture` (1 năm) rồi quay lại đúng trang đang xem, kể cả tab đang mở (`#pane-rate`). Mã khác vi / ja → bỏ qua.
+- **Nút đổi ngôn ngữ** trên header, ngay trước thông tin người dùng: biểu tượng `bi-translate` + tên ngôn ngữ đang dùng, bấm mở danh sách **Tiếng Việt / 日本語**. Chọn → `POST /Home/SetLanguage` (form: `code`, `returnUrl`) ghi cookie `.AspNetCore.Culture` (1 năm) rồi quay lại đúng trang đang xem, kể cả tab đang mở (`#pane-rate`). Mã khác vi / ja → bỏ qua.
 - Mặc định (chưa có cookie): **tiếng Việt**. Chỉ đổi ngôn ngữ giao diện (`UICulture`); định dạng số luôn en-US (dấu chấm thập phân, dấu phẩy hàng nghìn), giờ hiển thị vẫn giờ Việt Nam.
 - **Bản dịch**: `Resources/Lang/vi.json` và `Resources/Lang/ja.json` — JSON chuẩn (không comment), **key tiếng Anh**, gom theo nhóm (object lồng nhau), cùng bộ key ở cả 2 file:
 
@@ -394,7 +392,7 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 
   - Trong code: view `@L["Common.Save"]` (`L` inject sẵn ở `_ViewImports.cshtml`); controller `L[...]` (`AppController`); service inject `IStringLocalizer<SharedResource>`; DataAnnotations: `[Display(Name = "Field.ItemNo")]`, `ErrorMessage = "Validation.Required"` là key; JS nhận câu đã dịch qua `@Json.Serialize(...)` và `formatText(câu, a, b)` (`site.js`).
   - `{0}`, `{1}`... là giá trị chèn lúc chạy, phải giữ trong bản dịch. Không đặt HTML trong bản dịch.
-  - Nhóm dùng chung: `Layout`, `Menu`, `Common`, `Pager`, `Field` (tên cột / tên trường), `Validation`, `Error`; còn lại theo trang: `Bom`, `Result`, `History`, `PriceProduct`, `Config`, `Import`, `Product`, `Material`, `WoConfig`, `Station`, `Dashboard`.
+  - Nhóm dùng chung: `Layout`, `Menu`, `Common`, `Pager`, `Field` (tên cột / tên trường), `Validation`, `Error`; còn lại theo trang: `Bom`, `Result`, `History`, `PriceProduct`, `Config`, `Import`, `Product`, `Material`, `WoConfig`, `Station`.
   - Thiếu key ở `ja.json` → hiện tiếng Việt; thiếu ở cả 2 → hiện chính key. Môi trường Development ghi log cảnh báo key thiếu và, lúc khởi động, các key có ở file này mà file kia không có. File sai cú pháp / key lặp → app dừng lúc khởi động, báo rõ file.
   - File chỉ đọc lúc khởi động: **sửa bản dịch xong phải khởi động lại app** (IIS: recycle Application Pool).
 - Được dịch: chữ trên giao diện, thông báo (TempData), lỗi validation, lỗi nghiệp vụ / lỗi import, tiêu đề và tên sheet file Excel xuất ra (theo ngôn ngữ lúc bấm Xuất). **Không dịch**: dữ liệu trong DB (tên trạm, tên vật tư...), mã (Metal002, SKU), tên cột file import (`item_no`...), nội dung file mẫu, tên file Excel.
@@ -425,7 +423,6 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 | Xóa | Hành vi |
 |---|---|
 | `item` | Xóa luôn các `material_item` của item (cùng transaction). Còn `wo_config` → báo lỗi, không xóa |
-| `station` | Còn `wo_config` → báo lỗi, không xóa (nên dùng Tắt) |
 | `material_item`, `wo_config` | Xóa trực tiếp |
 
 ### 6.3. Import file capacity → `item`, `wo_config`
@@ -469,10 +466,10 @@ item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 
 ### 6.5. Quy tắc chung khi import
 
-- File **`.xlsx` (Excel)** hoặc **`.csv`** — cùng cột, cùng quy tắc; đọc thành các dòng ô chữ bằng `Services/ImportFileReader`, rồi 2 service import và bảng xem trước dùng chung các dòng đó.
+- File **`.xlsx` (Excel)** hoặc **`.csv`** — cùng cột, cùng quy tắc; đọc thành các dòng ô chữ bằng `ImportService.ReadFileAsync`, rồi phần import capacity / BOM và bảng xem trước dùng chung các dòng đó.
   - `.xlsx`: đọc **sheet đầu tiên**, từ A1 đến dòng / cột cuối có dữ liệu; dòng 1 = tiêu đề, **số dòng = số dòng Excel** (dòng trống giữa file vẫn giữ chỗ, bị bỏ qua khi kiểm tra). Số lấy theo **giá trị thật** của ô, không theo định dạng hiển thị (vd. ô hiện `1.50` → `1.5`; mã dạng số `36729401` → `"36729401"`), qua decimal 15 chữ số có nghĩa để bỏ sai số nhị phân (`=0.1+0.2` → `0.3`). Ô công thức lấy giá trị Excel đã tính; file không lưu sẵn kết quả thì tự tính, tính không được → giữ nguyên công thức để bị báo lỗi "không phải số" (không im lặng thành ô trống). Ô lỗi (`#NAME?`, `#DIV/0!`...) → báo lỗi "không phải số". Lưu ý: công thức ra nhiều số lẻ (vd. `=1/3`) bị báo vượt số chữ số thập phân cho phép → dùng `ROUND`.
   - `.csv`: UTF-8 (có / không BOM), dấu phẩy phân cách, số thập phân dùng dấu chấm. Ô có thể đặt trong ngoặc kép theo RFC 4180 (`""` để viết dấu ngoặc kép; cho phép dấu phẩy / xuống dòng trong ô).
-- **File mẫu** tải về (`GET /Import/Sample?type=capacity|bom`, mặc định `.xlsx`; `&format=csv` → `.csv` UTF-8 có BOM): **dòng tiêu đề + 1 dòng mẫu**, lấy từ dòng tiêu đề và dòng dữ liệu đầu tiên của `docs/capacity.csv` / `docs/bom.csv` (`Services/ImportSampleBuilder`). Bản `.xlsx`: tiêu đề in đậm, ghim dòng 1; cột mã / tên (`name`, `item_no`, `dwg_no`, `classify`, `material_*`) định dạng Text để Excel không đổi mã thành số, các cột còn lại ghi dạng số.
+- **File mẫu** tải về (`GET /Import/Sample?type=capacity|bom`, mặc định `.xlsx`; `&format=csv` → `.csv` UTF-8 có BOM): **dòng tiêu đề + 1 dòng mẫu**, lấy từ dòng tiêu đề và dòng dữ liệu đầu tiên của `docs/capacity.csv` / `docs/bom.csv` (`ImportService.BuildSample`). Bản `.xlsx`: tiêu đề in đậm, ghim dòng 1; cột mã / tên (`name`, `item_no`, `dwg_no`, `classify`, `material_*`) định dạng Text để Excel không đổi mã thành số, các cột còn lại ghi dạng số.
 - Kiểm tra **toàn bộ file trước**; có **bất kỳ lỗi nào** → không ghi gì, hiện danh sách lỗi (số dòng tính cả header là dòng 1).
 - **Cách viết thông báo lỗi**: mỗi lỗi gắn với cột (`ImportError.Column`), trang kiểm tra hiện dạng `cột: nội dung` nên nội dung **không lặp lại tên cột**, giá trị đặt trong **ngoặc kép**: `item_no: "N36691503" trùng với dòng 3.`, `Metal003: "abc" không phải số.`, `dwg_no: không được để trống.`. Các lỗi cùng nội dung trong một dòng được gom: `dwg_no, Metal005, Metal006: không được để trống.`. Lỗi không gắn với cột nào (thiếu cột, file rỗng) viết thành câu đầy đủ.
 - Dòng mà mọi ô đều trống được bỏ qua (không tính là dòng dữ liệu, nhưng vẫn được đếm khi đánh số dòng).
@@ -485,20 +482,18 @@ item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 
 ### 7.1. Route
 
-Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
+Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang BOM).
 
 | Method | URL | Mục đích |
 |---|---|---|
 | GET | `/Items`, `/Stations` | Danh sách (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`; Stations thêm `isActive`) |
-| GET | `/{Controller}/Create` | Form thêm |
-| POST | `/{Controller}/Create` | Lưu thêm |
-| GET | `/{Controller}/Edit/{id}` | Form sửa |
-| POST | `/{Controller}/Edit/{id}` | Lưu sửa |
-| POST | `/{Controller}/Delete/{id}` | Xóa |
+| GET | `/Items/Edit/{id}` | Form sửa item |
+| POST | `/Items/Edit/{id}` | Lưu sửa item |
+| POST | `/Items/Delete/{id}` | Xóa item (form: `returnUrl`) |
 | GET | `/Items/Details/{id}` | Chi tiết item |
 | POST | `/Items/AddWoConfig`, `/Items/EditWoConfig`, `/Items/DeleteWoConfig/{id}` | Công đoạn của item (xóa: `id` trên URL, `itemId` trong form) |
 | POST | `/Items/AddMaterial`, `/Items/EditMaterial`, `/Items/DeleteMaterial/{id}` | Vật tư của item (xóa: `id` trên URL, `itemId` trong form) |
-| POST | `/Stations/ToggleActive/{id}` | Bật / tắt trạm |
+| POST | `/Stations/EditCost` | Sửa giá công đoạn (form: `id`, `stationCost`, `returnUrl`) |
 | GET | `/Import?type=capacity\|bom` | Trang Upload File, mở sẵn tab theo `type` (mặc định capacity) |
 | GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu); thêm `&format=csv` → bản `.csv` |
 | POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước |
@@ -511,27 +506,28 @@ Dùng route mặc định `{controller=Home}/{action=Index}/{id?}`.
 | GET | `/History` | Lịch sử tính (query: `search`, `from`, `to` (yyyy-MM-dd, giờ VN), `page`, `pageSize`, `sortBy`, `sortDir`) |
 | GET | `/SystemConfig` | Trang Cấu hình: giá trị hiện hành + lịch sử thay đổi |
 | POST | `/SystemConfig` | Lưu cấu hình (form: `Form.LaborRate`, `Form.UsdRate`, `Form.UsdMarkupPercent`) — chỉ thêm dòng cho giá trị có đổi |
-| POST | `/Language/Set` | Đổi ngôn ngữ (form: `code` = `vi` \| `ja`, `returnUrl`): ghi cookie rồi quay lại trang đang xem (5.11) |
+| POST | `/Home/SetLanguage` | Đổi ngôn ngữ (form: `code` = `vi` \| `ja`, `returnUrl`): ghi cookie rồi quay lại trang đang xem (5.11) |
+| GET | `/Home/Error?code=` | Trang lỗi (cả 404) |
 
-Các action Create / Edit / ToggleActive / Delete của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
+`EditCost` của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
 
 ### 7.2. Form & xử lý
 
 - Mọi thao tác thay đổi dữ liệu dùng **POST** + `[ValidateAntiForgeryToken]` (tag helper `<form>` tự thêm token). POST thiếu token → 400.
 - **Post / Redirect / Get**: lưu thành công → redirect + `TempData["Success"]`, tránh gửi lại form khi F5.
-- Lỗi validation hoặc lỗi nghiệp vụ trên form Thêm / Sửa (trùng mã...) → `ModelState.AddModelError` và trả lại View cùng dữ liệu đã nhập.
-- Lỗi khi xóa / bật tắt / thao tác nhanh trên trang chi tiết / chọn file import / bấm Tính → `TempData["Error"]` rồi redirect.
+- Lỗi validation hoặc lỗi nghiệp vụ trên form Sửa item (trùng mã...) → `ModelState.AddModelError` và trả lại View cùng dữ liệu đã nhập.
+- Lỗi khi xóa / sửa giá công đoạn / thao tác nhanh trên trang chi tiết / chọn file import / bấm Tính → `TempData["Error"]` rồi redirect.
 - `returnUrl` chỉ được dùng khi là URL nội bộ (`Url.IsLocalUrl`), ngược lại về trang danh sách.
-- `NotFoundException` khi mở trang (GET Details / Edit) hoặc khi lưu form Sửa → trang 404. Với Xóa, Bật / Tắt và các thao tác trên trang chi tiết item: bản ghi không còn → `TempData["Error"]` rồi redirect (item không còn → về danh sách Products).
+- `NotFoundException` khi mở trang (GET Details / Edit) hoặc khi lưu form Sửa → trang 404. Với Xóa, Sửa giá công đoạn và các thao tác trên trang chi tiết item: bản ghi không còn → `TempData["Error"]` rồi redirect (item không còn → về danh sách Products).
 - Lỗi không lường trước → `/Home/Error` (môi trường Production), trang lỗi chi tiết (Development).
 
 ### 7.3. Phân trang, tìm kiếm, sắp xếp
 
-- `page` mặc định 1 (giới hạn 1 – 1.000.000); `pageSize` mặc định 20, trang BOM mặc định 10, Price Product mặc định 25 (giới hạn 1 – 100, chỉ ghi lên URL khi khác mặc định của trang). `page` lớn hơn số trang (vd. vừa xóa dòng cuối của trang cuối) → hiển thị trang cuối.
+- `page` mặc định 1 (giới hạn 1 – 1.000.000); `pageSize` mặc định 20, trang BOM mặc định 10, Stations và Price Product mặc định 25 (giới hạn 1 – 100, chỉ ghi lên URL khi khác mặc định của trang). `page` lớn hơn số trang (vd. vừa xóa dòng cuối của trang cuối) → hiển thị trang cuối.
 - `sortDir` = `desc` → giảm dần, giá trị khác → tăng dần. Không có hoặc sai `sortBy` → sắp theo Id tăng dần (thứ tự tạo).
 - Bấm tiêu đề cột: lần đầu tăng dần, bấm lại cột đang tăng dần → giảm dần; luôn về trang 1. Cột sắp xếp được:
   - Products: Item No, Dwg No, Số trạm, Tổng thời gian, Số vật tư.
-  - Stations: Station Code, Station Name, Giá công đoạn, Số item, Ngày tạo.
+  - Stations: Station Code, Station Name, Giá công đoạn, Ngày tạo.
   - BOM: ItemNo, DWGNo, Material Item, Khối lượng phôi, BOM (ô trống đứng đầu khi tăng dần). Giá trị trùng nhau → sắp tiếp theo item rồi vật tư (thứ tự thêm) để phân trang ổn định.
 - Form tìm kiếm / lọc dùng `GET` để URL giữ nguyên bộ lọc (có thể bookmark / F5); gửi form về trang 1, giữ sắp xếp và `pageSize`.
 - Link phân trang và tiêu đề cột giữ lại các tham số đang dùng.
@@ -562,8 +558,9 @@ Các action Create / Edit / ToggleActive / Delete của Stations, Delete của I
 ```csharp
 builder.Services.AddDbContext<AppDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
-// Services: Item, MaterialItem, Station, WoConfig, CapacityImport, BomImport, Dashboard, Bom, PriceProduct, History, CurrentUser, SystemConfig (AddScoped)
-// Đa ngôn ngữ: bản dịch Resources/Lang/{vi,ja}.json (Localization/JsonStringLocalizer), xem 5.11
+// Mỗi màn hình một service, class cụ thể (không interface)
+builder.Services.AddScoped<BomService>();   // + History, Import, Item, PriceProduct, Station, SystemConfig
+// Đa ngôn ngữ: bản dịch Resources/Lang/{vi,ja}.json (Helpers/Localization.cs), xem 5.11
 builder.Services.AddSingleton<IStringLocalizerFactory, JsonStringLocalizerFactory>();
 builder.Services.AddLocalization();
 builder.Services.AddSingleton(HtmlEncoder.Create(UnicodeRanges.All)); // chữ Việt / Nhật ra chữ thật, không thành &#x...;
@@ -583,15 +580,17 @@ app.UseStatusCodePagesWithReExecute("/Home/Error", "?code={0}");
 app.UseRequestLocalization(/* DefaultRequestCulture = en-US / vi, SupportedUICultures = vi, ja */);
 app.UseStaticFiles();
 app.UseRouting();
-app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
+app.MapControllerRoute("default", "{controller=Bom}/{action=Index}/{id?}");
 app.Run();
 ```
 
 ## 9. Database
 
-- Tạo bảng và dữ liệu trạm ban đầu: chạy [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) (chạy lại nhiều lần an toàn).
+- **Migration duy nhất**: [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) — tạo bảng, ràng buộc và dữ liệu ban đầu (23 trạm kèm giá, 3 giá trị cấu hình). Viết kiểu `IF NOT EXISTS` nên **chạy lại nhiều lần an toàn**, dùng cho cả DB mới lẫn DB đang chạy.
+- **Không dùng EF Core Migrations** (không có thư mục `Migrations`, không cài `dotnet-ef`); app **không** tự tạo / sửa bảng lúc khởi động.
+- **Đổi cấu trúc bảng**: ghi thêm vào cuối script (vẫn kiểu `IF NOT EXISTS` / `IF COL_LENGTH(...) IS NULL`), sửa entity trong `Models/Entities.cs` và `Data/AppDbContext.cs` cho khớp, rồi chạy script trên DB **trước** khi chép code mới.
 - **Chạy script trước khi deploy bản có trang Cấu hình**: trang kết quả, Xuất Excel, nút Tính và trang Cấu hình đều đọc bảng `system_config` (thiếu bảng → lỗi; thiếu key → báo "Chưa có cấu hình …").
-- Không dùng EF migrations; thay đổi cấu trúc bảng được ghi thêm vào script này.
+- Store `dbo.getPriceProduct` (đọc bảng giá P2P) nằm ngoài script, app chỉ gọi `EXEC dbo.getPriceProduct`.
 
 ## 10. Chạy & triển khai
 
@@ -603,7 +602,8 @@ dotnet run
 Triển khai IIS:
 
 1. Cài **ASP.NET Core 8.0 Hosting Bundle**.
-2. `dotnet publish -c Release -o ./publish` (file mẫu `docs/*.csv` được copy theo).
+2. Chạy `database/QES_create_tables.sql` trên DB đích (mục 9) **trước** khi chép code mới.
+3. `dotnet publish -c Release -o ./publish` (file mẫu `docs/*.csv` được copy theo).
 3. Tạo site trên IIS trỏ tới `publish`, Application Pool **No Managed Code**.
 4. Connection string qua `appsettings.Production.json` hoặc biến môi trường `ConnectionStrings__DefaultConnection`.
 5. Cấp quyền tài khoản Application Pool: truy cập SQL Server và **ghi** vào thư mục `App_Data/uploads`.
@@ -613,7 +613,7 @@ Triển khai IIS:
 
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
 - Công thức cột Phân loại trên trang kết quả tính BOM.
-- Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng). Khi có: chỉ sửa `Services/CurrentUser` để `results_cost.create_by` lấy người đăng nhập.
+- Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng). Khi có: thay hằng số `CurrentUser.Name` (`Models/Common.cs`) bằng người đăng nhập để `results_cost.create_by`, `system_config.create_by` lấy đúng người.
 - Cố định hẳn bảng kết quả trong Lịch sử: thêm bảng chi tiết (vd. `results_cost_station`: item, trạm, thời gian, giá trạm lúc tính) để cột Metal / Total không đổi khi import lại năng lực hoặc đổi giá trạm.
 - Khi cần nhiều trạng thái cho kết quả (đang duyệt / đã báo giá...): thêm cột `status` vào `results_cost` (hoặc bảng báo giá), không đặt cờ vào `item`.
 - Tìm kiếm `LIKE '%x%'` ở BOM / Lịch sử không dùng được index; dữ liệu rất lớn mà chậm thì chuyển sang tìm theo tiền tố hoặc Full-Text Search.

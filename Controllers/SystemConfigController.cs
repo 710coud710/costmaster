@@ -1,11 +1,11 @@
-using costmaster.Services.Interfaces;
-using costmaster.ViewModels.SystemConfig;
+using costmaster.Models;
+using costmaster.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace costmaster.Controllers;
 
-/// <summary>Trang Cấu hình: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (bảng system_config).</summary>
-public class SystemConfigController(ISystemConfigService configs) : AppController
+/// <summary>Màn hình Cấu hình: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (bảng system_config).</summary>
+public class SystemConfigController(SystemConfigService configs) : AppController
 {
     // GET /SystemConfig
     public async Task<IActionResult> Index()

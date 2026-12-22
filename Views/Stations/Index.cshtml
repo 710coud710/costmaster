@@ -1,15 +1,14 @@
-@model costmaster.ViewModels.Stations.StationIndexViewModel
+@model StationIndexViewModel
 @{
     ViewData["Title"] = L["Station.ListTitle"].Value;
     var q = Model.Query;
     var state = Model.State;
-    // URL hiện tại (kèm query) để quay lại đúng trang sau khi thêm / sửa / bật-tắt / xóa.
+    // URL hiện tại (kèm query) để quay lại đúng trang sau khi sửa giá.
     var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
 }
 
 <div class="page-header">
     <h1>@L["Station.ListHeading"]</h1>
-    @* <a asp-action="Create" asp-route-returnUrl="@returnUrl" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm Station</a> *@
 </div>
 
 <div class="card">
@@ -59,34 +58,6 @@
                                     <i class="bi bi-pencil"></i> @L["Common.Edit"]
                                 </button>
                             </td>
-                            @* Thao tác cũ (sửa toàn bộ / bật-tắt / xóa), tạm ẩn:
-                            <td class="text-end text-nowrap">
-                                <a asp-action="Edit" asp-route-id="@s.Id" asp-route-returnUrl="@returnUrl" class="btn btn-sm btn-outline-primary" title="Sửa">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <form method="post" asp-action="ToggleActive" asp-route-id="@s.Id" class="d-inline">
-                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                    @if (s.IsActive)
-                                    {
-                                        <button type="submit" class="btn btn-sm btn-outline-warning" title="Tắt (ngưng hoạt động)">
-                                            <i class="bi bi-toggle-on"></i>
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Bật (hoạt động)">
-                                            <i class="bi bi-toggle-off"></i>
-                                        </button>
-                                    }
-                                </form>
-                                <form method="post" asp-action="Delete" asp-route-id="@s.Id" class="d-inline"
-                                      data-confirm="Xóa trạm '@s.StationCode'?" onsubmit="return confirm(this.dataset.confirm)">
-                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            </td> *@
                         </tr>
                     }
                 </tbody>

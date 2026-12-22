@@ -1,18 +1,19 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
-using costmaster.DTOs.PriceProducts;
-using costmaster.Exceptions;
-using costmaster.Localization;
-using costmaster.Services.Interfaces;
+using costmaster.Helpers;
+using costmaster.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-/// <summary>Bảng giá vật tư (master data chỉ đọc) lấy trực tiếp từ store QES.dbo.getPriceProduct.</summary>
-public class PriceProductService(AppDbContext db, IStringLocalizer<SharedResource> L) : IPriceProductService
+/// <summary>Màn hình Price Product: bảng giá vật tư (chỉ đọc) lấy trực tiếp từ store QES.dbo.getPriceProduct.</summary>
+public class PriceProductService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
+    /// <summary>
+    /// Toàn bộ bảng giá: gọi thẳng store QES.dbo.getPriceProduct (không tham số). Dùng chung với BomService (Tính, tên vật tư).
+    /// Không gọi được store → BadRequestException (thông điệp kèm lỗi SQL).
+    /// </summary>
     public async Task<List<PriceProductDto>> GetAllAsync()
     {
         try

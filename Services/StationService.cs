@@ -1,16 +1,13 @@
 using costmaster.Data;
-using costmaster.DTOs.Common;
-using costmaster.DTOs.Stations;
-using costmaster.Entities;
-using costmaster.Exceptions;
-using costmaster.Localization;
-using costmaster.Services.Interfaces;
+using costmaster.Helpers;
+using costmaster.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
-public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L) : IStationService
+/// <summary>Màn hình Danh sách công đoạn: danh sách trạm (station) và sửa giá công đoạn.</summary>
+public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
     private IQueryable<StationDto> Query() => db.Stations.AsNoTracking().Select(x => new StationDto
     {
@@ -43,70 +40,12 @@ public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
         return query.ToPagedAsync(q);
     }
 
-    public async Task<StationDto> GetByIdAsync(int id)
-        => await Query().FirstOrDefaultAsync(x => x.Id == id)
-           ?? throw new NotFoundException(L["Station.NotFoundById", id]);
-
-    public async Task<StationDto> CreateAsync(StationRequest req)
-    {
-        var entity = new Station();
-        Apply(entity, req);
-        await EnsureUniqueAsync(entity.StationCode, null);
-        db.Stations.Add(entity);
-        await db.SaveChangesAsync();
-        return await GetByIdAsync(entity.Id);
-    }
-
-    public async Task<StationDto> UpdateAsync(int id, StationRequest req)
-    {
-        var entity = await FindAsync(id);
-        Apply(entity, req);
-        await EnsureUniqueAsync(entity.StationCode, id);
-        await db.SaveChangesAsync();
-        return await GetByIdAsync(id);
-    }
-
-    public async Task<StationDto> SetActiveAsync(int id, bool isActive)
-    {
-        var entity = await FindAsync(id);
-        entity.IsActive = isActive;
-        await db.SaveChangesAsync();
-        return await GetByIdAsync(id);
-    }
-
+    /// <summary>Đổi giá công đoạn (VND / phút) của trạm; null = chưa có giá.</summary>
     public async Task<StationDto> SetCostAsync(int id, decimal? cost)
     {
-        var entity = await FindAsync(id);
+        var entity = await db.Stations.FindAsync(id) ?? throw new NotFoundException(L["Station.NotFoundById", id]);
         entity.StationCost = cost;
         await db.SaveChangesAsync();
-        return await GetByIdAsync(id);
-    }
-
-    public async Task DeleteAsync(int id)
-    {
-        var entity = await FindAsync(id);
-        var used = await db.WoConfigs.CountAsync(w => w.StationId == id);
-        if (used > 0)
-            throw new ConflictException(L["Station.DeleteInUse", entity.StationCode, used]);
-        db.Stations.Remove(entity);
-        await db.SaveChangesAsync();
-    }
-
-    private async Task<Station> FindAsync(int id)
-        => await db.Stations.FindAsync(id) ?? throw new NotFoundException(L["Station.NotFoundById", id]);
-
-    private static void Apply(Station e, StationRequest r)
-    {
-        e.StationCode = r.StationCode.Trim();
-        e.StationName = r.StationName.Trim();
-        e.Description = r.Description?.Trim();
-        e.IsActive = r.IsActive;
-        e.StationCost = r.StationCost;
-    }
-
-    private async Task EnsureUniqueAsync(string code, int? excludeId)
-    {
-        if (await db.Stations.AnyAsync(x => x.StationCode == code && x.Id != excludeId))
-            throw new ConflictException(L["Station.CodeExists", code]);
+        return await Query().FirstAsync(x => x.Id == id);
     }
 }

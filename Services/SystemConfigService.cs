@@ -1,20 +1,18 @@
 using costmaster.Data;
-using costmaster.DTOs.Config;
-using costmaster.Entities;
-using costmaster.Exceptions;
-using costmaster.Localization;
-using costmaster.Services.Interfaces;
+using costmaster.Helpers;
+using costmaster.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
 namespace costmaster.Services;
 
 /// <summary>
-/// Cấu hình tính giá (bảng system_config, vài chục dòng). Không sửa / xóa dòng: đổi giá trị = thêm dòng mới,
+/// Màn hình Cấu hình: cấu hình tính giá (bảng system_config, vài chục dòng). Không sửa / xóa dòng: đổi giá trị = thêm dòng mới,
 /// nhờ đó kết quả đã tính vẫn tra được giá trị lúc tính (<see cref="PricingConfigHistory.At"/>).
 /// </summary>
-public class SystemConfigService(AppDbContext db, ICurrentUser currentUser, IStringLocalizer<SharedResource> L) : ISystemConfigService
+public class SystemConfigService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
+    /// <summary>Mọi lần đặt giá trị, để tra giá trị theo thời điểm. Dùng chung với BomService (Tính, trang kết quả).</summary>
     public async Task<PricingConfigHistory> LoadAsync()
     {
         var rows = await db.SystemConfigs.AsNoTracking()
@@ -27,18 +25,18 @@ public class SystemConfigService(AppDbContext db, ICurrentUser currentUser, IStr
         return new PricingConfigHistory(rows);
     }
 
+    /// <summary>Thêm 1 dòng cho mỗi giá trị có thay đổi (cùng thời điểm, người sửa hiện tại). Trả về số giá trị đã đổi.</summary>
     public async Task<int> UpdateAsync(PricingConfig input)
     {
         var current = (await LoadAsync()).Current;
         var now = DateTime.UtcNow;
-        var user = currentUser.Name;
         var changed = 0;
         foreach (var key in PricingConfig.Keys)
         {
             // Cột DECIMAL(18,6): làm tròn trước khi so sánh để không thêm dòng trùng giá trị sau khi SQL làm tròn.
             var value = Math.Round(input.ValueOf(key), 6, MidpointRounding.AwayFromZero);
             if (value == current.ValueOf(key)) continue;
-            db.SystemConfigs.Add(new SystemConfig { Key = key, Value = value, CreateAt = now, CreateBy = user });
+            db.SystemConfigs.Add(new SystemConfig { Key = key, Value = value, CreateAt = now, CreateBy = CurrentUser.Name });
             changed++;
         }
         if (changed > 0) await db.SaveChangesAsync();

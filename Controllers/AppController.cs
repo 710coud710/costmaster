@@ -1,4 +1,4 @@
-using costmaster.Localization;
+using costmaster.Helpers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Localization;
 
@@ -11,7 +11,7 @@ public abstract class AppController : Controller
     public const string ErrorKey = "Error";
     public const string InfoKey = "Info";
 
-    /// <summary>Bản dịch theo ngôn ngữ đang chọn: <c>Success(L["Station.Created", code])</c>.</summary>
+    /// <summary>Bản dịch theo ngôn ngữ đang chọn: <c>Success(L["Product.Updated", itemNo])</c>.</summary>
     protected IStringLocalizer L => HttpContext.RequestServices.GetRequiredService<IStringLocalizer<SharedResource>>();
 
     protected void Success(string message) => TempData[SuccessKey] = message;

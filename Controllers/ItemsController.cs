@@ -1,18 +1,11 @@
-using costmaster.DTOs.Common;
-using costmaster.DTOs.WoConfigs;
-using costmaster.Exceptions;
-using costmaster.Services.Interfaces;
-using costmaster.ViewModels.Items;
-using costmaster.ViewModels.Shared;
+using costmaster.Models;
+using costmaster.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace costmaster.Controllers;
 
-/// <summary>Products (item) + công đoạn (wo_config) + vật tư (material_item) của item.</summary>
-public class ItemsController(
-    IItemService items,
-    IWoConfigService woConfigs,
-    IMaterialItemService materials) : AppController
+/// <summary>Màn hình Products: item + công đoạn (wo_config) + vật tư (material_item) của item.</summary>
+public class ItemsController(ItemService items) : AppController
 {
     // ---------- Danh sách ----------
 
@@ -39,9 +32,9 @@ public class ItemsController(
             return View(new ItemDetailsViewModel
             {
                 Item = await items.GetByIdAsync(id),
-                WoConfigs = await woConfigs.GetByItemAsync(id),
-                AvailableStations = await woConfigs.GetAvailableStationsAsync(id),
-                Materials = await materials.GetByItemAsync(id),
+                WoConfigs = await items.GetWoConfigsAsync(id),
+                AvailableStations = await items.GetAvailableStationsAsync(id),
+                Materials = await items.GetMaterialsAsync(id),
                 NewWo = new() { ItemId = id },
                 EditWo = new() { ItemId = id },
                 NewMaterial = new() { ItemId = id },
@@ -54,26 +47,7 @@ public class ItemsController(
         }
     }
 
-    // ---------- Thêm / Sửa / Xóa item ----------
-
-    public IActionResult Create() => View(new ItemFormModel());
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(ItemFormModel form)
-    {
-        if (!ModelState.IsValid) return View(form);
-        try
-        {
-            var created = await items.CreateAsync(form.ToRequest());
-            Success(L["Product.Created", created.ItemNo]);
-            return RedirectToAction(nameof(Details), new { id = created.Id });
-        }
-        catch (ConflictException ex)
-        {
-            ModelState.AddModelError(nameof(ItemFormModel.ItemNo), ex.Message);
-            return View(form);
-        }
-    }
+    // ---------- Sửa / Xóa item ----------
 
     public async Task<IActionResult> Edit(int id)
     {
@@ -94,7 +68,7 @@ public class ItemsController(
         if (!ModelState.IsValid) return View(form);
         try
         {
-            var updated = await items.UpdateAsync(id, form.ToRequest());
+            var updated = await items.UpdateAsync(id, form);
             Success(L["Product.Updated", updated.ItemNo]);
             return RedirectToAction(nameof(Details), new { id });
         }
@@ -143,10 +117,7 @@ public class ItemsController(
     public Task<IActionResult> AddWoConfig([Bind(Prefix = nameof(ItemDetailsViewModel.NewWo))] WoConfigAddModel form)
         => RunAndBack(form.ItemId, async () =>
         {
-            var created = await woConfigs.CreateAsync(new WoConfigRequest
-            {
-                ItemId = form.ItemId, StationId = form.StationId, Time = form.Time,
-            });
+            var created = await items.CreateWoConfigAsync(form);
             return L["WoConfig.Created", created.StationCode ?? ""].Value;
         });
 
@@ -154,13 +125,10 @@ public class ItemsController(
     public Task<IActionResult> EditWoConfig([Bind(Prefix = nameof(ItemDetailsViewModel.EditWo))] WoConfigEditModel form)
         => RunAndBack(form.ItemId, async () =>
         {
-            // Chỉ sửa time; item và trạm lấy từ bản ghi hiện có.
-            var current = await woConfigs.GetByIdAsync(form.Id);
+            // Chỉ sửa time; item và trạm giữ nguyên.
+            var current = await items.GetWoConfigAsync(form.Id);
             EnsureBelongs(current.ItemId, form.ItemId);
-            await woConfigs.UpdateAsync(form.Id, new WoConfigRequest
-            {
-                ItemId = current.ItemId, StationId = current.StationId, Time = form.Time,
-            });
+            await items.UpdateWoConfigTimeAsync(form.Id, form.Time);
             return L["WoConfig.TimeUpdated", current.StationCode ?? ""].Value;
         });
 
@@ -168,9 +136,9 @@ public class ItemsController(
     public Task<IActionResult> DeleteWoConfig(int id, int itemId)
         => RunAndBack(itemId, async () =>
         {
-            var current = await woConfigs.GetByIdAsync(id);
+            var current = await items.GetWoConfigAsync(id);
             EnsureBelongs(current.ItemId, itemId);
-            await woConfigs.DeleteAsync(id);
+            await items.DeleteWoConfigAsync(id);
             return L["WoConfig.Deleted", current.StationCode ?? ""].Value;
         });
 
@@ -180,7 +148,7 @@ public class ItemsController(
     public Task<IActionResult> AddMaterial([Bind(Prefix = nameof(ItemDetailsViewModel.NewMaterial))] MaterialFormModel form)
         => RunAndBack(form.ItemId, async () =>
         {
-            var created = await materials.CreateAsync(form.ToRequest(form.ItemId));
+            var created = await items.CreateMaterialAsync(form);
             return L["Material.Created", created.MaterialNo].Value;
         });
 
@@ -188,9 +156,9 @@ public class ItemsController(
     public Task<IActionResult> EditMaterial([Bind(Prefix = nameof(ItemDetailsViewModel.EditMaterial))] MaterialFormModel form)
         => RunAndBack(form.ItemId, async () =>
         {
-            var current = await materials.GetByIdAsync(form.Id);
+            var current = await items.GetMaterialAsync(form.Id);
             EnsureBelongs(current.ItemId, form.ItemId);
-            var updated = await materials.UpdateAsync(form.Id, form.ToRequest(current.ItemId));
+            var updated = await items.UpdateMaterialAsync(form);
             return L["Material.Updated", updated.MaterialNo].Value;
         });
 
@@ -198,9 +166,9 @@ public class ItemsController(
     public Task<IActionResult> DeleteMaterial(int id, int itemId)
         => RunAndBack(itemId, async () =>
         {
-            var current = await materials.GetByIdAsync(id);
+            var current = await items.GetMaterialAsync(id);
             EnsureBelongs(current.ItemId, itemId);
-            await materials.DeleteAsync(id);
+            await items.DeleteMaterialAsync(id);
             return L["Material.Deleted", current.MaterialNo].Value;
         });
 

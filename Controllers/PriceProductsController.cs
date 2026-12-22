@@ -1,15 +1,11 @@
-using costmaster.DTOs.Common;
-using costmaster.DTOs.PriceProducts;
-using costmaster.Exceptions;
-using costmaster.Services.Interfaces;
-using costmaster.ViewModels.PriceProducts;
-using costmaster.ViewModels.Shared;
+using costmaster.Models;
+using costmaster.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace costmaster.Controllers;
 
-/// <summary>Master data Price Product: tra cứu bảng giá, gọi thẳng store QES.dbo.getPriceProduct (chỉ đọc).</summary>
-public class PriceProductsController(IPriceProductService priceProducts) : AppController
+/// <summary>Màn hình Price Product: tra cứu bảng giá, gọi thẳng store QES.dbo.getPriceProduct (chỉ đọc).</summary>
+public class PriceProductsController(PriceProductService priceProducts) : AppController
 {
     // GET /PriceProducts?search=&currency=&page=&pageSize=&sortBy=&sortDir=
     public async Task<IActionResult> Index([FromQuery] PriceProductQuery q)

@@ -1,5 +1,4 @@
-﻿@model costmaster.ViewModels.Bom.BomResultViewModel
-@using costmaster.ViewModels.Bom
+﻿@model BomResultViewModel
 @{
     ViewData["Title"] = L["Result.Title"].Value;
     // Mở từ Lịch sử có thể gồm item tính ở nhiều lần khác nhau → hiện khoảng thời gian.
@@ -58,7 +57,7 @@
                         <th class="sticky-col"></th>
                         <th></th>
                         <th class="price-pct">@L["Result.BasePrice"]</th>
-                        @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                        @foreach (var tier in BomResultViewModel.PriceTiers)
                         {
                             <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
                         }
@@ -75,7 +74,7 @@
                         <th class="sticky-col">@L["Field.Item"]</th>
                         <th>@L["Field.DrawingNo"]</th>
                         <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", 1]</th>
-                        @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                        @foreach (var tier in BomResultViewModel.PriceTiers)
                         {
                             <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", tier.Quantity]</th>
                         }
@@ -96,9 +95,9 @@
                         <tr>
                             <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                             <td class="text-nowrap">@r.DwgNo</td>
-                            @{ var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r.CostSum); }
+                            @{ var basePrice = BomResultViewModel.BasePriceOf(r.CostSum); }
                             <td class="num">@Fmt.Money(basePrice)</td>
-                            @foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                            @foreach (var tier in BomResultViewModel.PriceTiers)
                             {
                                 <td class="num">@Fmt.Money(tier.PriceOf(basePrice))</td>
                             }
@@ -155,9 +154,9 @@
                 <tbody>
                     @foreach (var r in Model.Rows)
                     {
-                        var basePrice = costmaster.ViewModels.Bom.BomResultViewModel.BasePriceOf(r.CostSum);
+                        var basePrice = BomResultViewModel.BasePriceOf(r.CostSum);
                         var firstTier = true;
-                        foreach (var tier in costmaster.ViewModels.Bom.BomResultViewModel.PriceTiers)
+                        foreach (var tier in BomResultViewModel.PriceTiers)
                         {
                             var vnd = tier.PriceOf(basePrice);
                             var usd = r.Config.UsdOf(vnd);

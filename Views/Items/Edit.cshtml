@@ -1,4 +1,4 @@
-@model costmaster.ViewModels.Items.ItemFormModel
+@model ItemFormModel
 @{
     ViewData["Title"] = L["Product.EditTitle"].Value;
 }
@@ -11,7 +11,23 @@
 <div class="card">
     <div class="card-body">
         <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
-            <partial name="_Form" model="Model" />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label asp-for="ItemNo" class="form-label">@Html.DisplayNameFor(m => m.ItemNo) <span class="text-danger">*</span></label>
+                    <input asp-for="ItemNo" class="form-control" maxlength="50" autofocus />
+                    <span asp-validation-for="ItemNo" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="DwgNo" class="form-label"></label>
+                    <input asp-for="DwgNo" class="form-control" maxlength="50" />
+                    <span asp-validation-for="DwgNo" class="text-danger small"></span>
+                </div>
+                <div class="col-12">
+                    <label asp-for="Description" class="form-label"></label>
+                    <textarea asp-for="Description" class="form-control" rows="3" maxlength="255"></textarea>
+                    <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+            </div>
             <div class="mt-4 d-flex gap-2">
                 <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> @L["Common.Save"]</button>
                 <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">@L["Common.Cancel"]</a>

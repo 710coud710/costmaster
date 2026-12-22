@@ -2,9 +2,8 @@ using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using costmaster.Data;
-using costmaster.Localization;
+using costmaster.Helpers;
 using costmaster.Services;
-using costmaster.Services.Interfaces;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,20 +14,16 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-builder.Services.AddScoped<IItemService, ItemService>();
-builder.Services.AddScoped<IMaterialItemService, MaterialItemService>();
-builder.Services.AddScoped<IStationService, StationService>();
-builder.Services.AddScoped<IWoConfigService, WoConfigService>();
-builder.Services.AddScoped<ICapacityImportService, CapacityImportService>();
-builder.Services.AddScoped<IBomImportService, BomImportService>();
-builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.AddScoped<IBomService, BomService>();
-builder.Services.AddScoped<IPriceProductService, PriceProductService>();
-builder.Services.AddScoped<IHistoryService, HistoryService>();
-builder.Services.AddScoped<ICurrentUser, CurrentUser>();
-builder.Services.AddScoped<ISystemConfigService, SystemConfigService>();
+// Mỗi màn hình một service (class cụ thể, không interface); hàm dùng chung thì service gọi sang service khác.
+builder.Services.AddScoped<BomService>();
+builder.Services.AddScoped<HistoryService>();
+builder.Services.AddScoped<ImportService>();
+builder.Services.AddScoped<ItemService>();
+builder.Services.AddScoped<PriceProductService>();
+builder.Services.AddScoped<StationService>();
+builder.Services.AddScoped<SystemConfigService>();
 
-// Đa ngôn ngữ (vi / ja): bản dịch trong Resources/Lang/{vi,ja}.json, key tiếng Anh (Localization/JsonStringLocalizer).
+// Đa ngôn ngữ (vi / ja): bản dịch trong Resources/Lang/{vi,ja}.json, key tiếng Anh (Helpers/Localization.cs).
 // Đăng ký factory trước AddLocalization để thay bộ đọc .resx mặc định.
 builder.Services.AddSingleton<IStringLocalizerFactory, JsonStringLocalizerFactory>();
 builder.Services.AddLocalization();
@@ -62,7 +57,7 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/Home/Error", "?code={0}");
 
 // Culture (số, ngày) luôn en-US: số thập phân dùng dấu chấm (0.5, 17.2) cho cả binding form lẫn hiển thị.
-// UICulture (ngôn ngữ giao diện) = vi / ja theo cookie do LanguageController ghi; chưa chọn → vi.
+// UICulture (ngôn ngữ giao diện) = vi / ja theo cookie do HomeController.SetLanguage ghi; chưa chọn → vi.
 var culture = new CultureInfo("en-US");
 app.UseRequestLocalization(new RequestLocalizationOptions
 {
@@ -75,7 +70,7 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 app.UseStaticFiles();
 app.UseRouting();
 
-// Trang mặc định "/" = BOM. Dashboard (Home/Index) tạm ẩn, vẫn giữ code; mở trực tiếp /Home nếu cần.
+// Trang mặc định "/" = BOM.
 app.MapControllerRoute(name: "default", pattern: "{controller=Bom}/{action=Index}/{id?}");
 
 app.Run();

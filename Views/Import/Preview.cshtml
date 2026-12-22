@@ -1,5 +1,4 @@
-﻿@using costmaster.ViewModels.Import
-@using Microsoft.AspNetCore.Html
+﻿@using Microsoft.AspNetCore.Html
 @model ImportPreviewViewModel
 @{
     ViewData["Title"] = L["Import.PreviewTitle", Model.TypeLabel].Value;
@@ -12,15 +11,15 @@
     var validated = Model.RowsValidated;
 
     // Lỗi gắn với cột nào (theo tên cột trong header) → tô đỏ đúng ô đó.
-    bool IsErrorCell(List<costmaster.DTOs.Import.ImportError> errs, int colIndex) =>
+    bool IsErrorCell(List<ImportError> errs, int colIndex) =>
         colIndex < header.Count && errs.Any(e => string.Equals(e.Column, header[colIndex], StringComparison.OrdinalIgnoreCase));
-    string CellTitle(List<costmaster.DTOs.Import.ImportError> errs, int colIndex) =>
+    string CellTitle(List<ImportError> errs, int colIndex) =>
         colIndex < header.Count
             ? string.Join("\n", errs.Where(e => string.Equals(e.Column, header[colIndex], StringComparison.OrdinalIgnoreCase)).Select(e => e.Message))
             : "";
 
     // Danh sách lỗi của một dòng: gom các lỗi cùng nội dung → "Metal005, Metal006: không được để trống ...".
-    void ErrorLines(List<costmaster.DTOs.Import.ImportError> errs)
+    void ErrorLines(List<ImportError> errs)
     {
         foreach (var g in errs.GroupBy(e => e.Message))
         {
