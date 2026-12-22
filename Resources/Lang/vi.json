@@ -337,7 +337,9 @@
     "Deactivated": "Đã tắt trạm '{0}'.",
     "NotFoundById": "Station với id = {0} không tồn tại.",
     "CodeExists": "Station_code '{0}' đã tồn tại.",
-    "DeleteInUse": "Không thể xóa trạm '{0}' vì còn {1} công đoạn (wo_config) đang dùng. Hãy dùng nút Tắt để ngưng hoạt động thay vì xóa."
+    "DeleteInUse": "Không thể xóa trạm '{0}' vì còn {1} công đoạn (wo_config) đang dùng. Hãy dùng nút Tắt để ngưng hoạt động thay vì xóa.",
+    "EditCostTitle": "Sửa giá công đoạn",
+    "CostUpdated": "Đã cập nhật giá công đoạn '{0}'."
   },
   "Dashboard": {
     "Title": "Dashboard",

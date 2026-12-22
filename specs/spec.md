@@ -209,6 +209,8 @@ Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa cô
 ### 5.4. Stations — `/Stations`
 
 - **Danh sách**: Station Code, Station Name, Description, Trạng thái (badge Hoạt động / Ngưng), Giá công đoạn (VND/phút, sắp xếp được), Số item (số công đoạn dùng trạm), Ngày tạo (giờ Việt Nam), thao tác Sửa / Bật-Tắt / Xóa. Lọc theo trạng thái (Tất cả / Hoạt động / Ngưng — đổi lựa chọn là lọc ngay), tìm theo mã / tên / mô tả.
+- **Hiện tại (menu "Danh sách công đoạn")**: bảng chỉ hiện Mã, Tên, Giá công đoạn, Trạng thái, Ngày tạo và cột **Thao tác** có nút **Sửa**. Mặc định **25 dòng / trang**. Nút Thêm và các thao tác Sửa toàn bộ / Bật-Tắt / Xóa đang ẩn (các action vẫn còn).
+- **Sửa giá công đoạn** (`POST /Stations/EditCost`, form: `id`, `stationCost`, `returnUrl`): nút Sửa mở modal hiện trạm (chỉ đọc) và ô giá (số 0 – 999,999,999,999; để trống → NULL = chưa có giá). Chỉ đổi `station_cost`, sau đó quay lại đúng trang đang xem. Giá mới áp dụng cho các lần Tính sau; kết quả đã lưu trong `results_cost` không đổi.
 - **Thêm / Sửa**: `Station Code` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện dưới ô), `Station Name` (bắt buộc, ≤ 100), `Description` (≤ 255, để trống → lưu NULL), `Giá công đoạn (VND/phút)` (số ≥ 0, để trống → NULL = chưa có giá), `Hoạt động` (checkbox, mặc định bật).
 - **Bật / Tắt** (`POST /Stations/ToggleActive/{id}`): đổi `isactive`.
 - **Xóa** (`POST /Stations/Delete/{id}`): nếu trạm còn công đoạn → báo lỗi, gợi ý dùng Tắt thay vì xóa.

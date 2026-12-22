@@ -37,5 +37,7 @@ public class StationRequest
 
 public class StationQuery : QueryParams
 {
+    public override int DefaultPageSize => 25;
+
     public bool? IsActive { get; set; }
 }

@@ -110,6 +110,27 @@ public class StationsController(IStationService stations) : AppController
         return BackToList(returnUrl);
     }
 
+    // POST /Stations/EditCost — modal "Sửa" trên danh sách: chỉ sửa giá công đoạn (VND/phút); để trống = chưa có giá.
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditCost(int id, decimal? stationCost, string? returnUrl)
+    {
+        if (!ModelState.IsValid || stationCost is < 0 or > 999999999999m)
+        {
+            Error(L["Validation.NonNegative", L["Field.StationCost"].Value]);
+            return BackToList(returnUrl);
+        }
+        try
+        {
+            var updated = await stations.SetCostAsync(id, stationCost);
+            Success(L["Station.CostUpdated", updated.StationCode]);
+        }
+        catch (NotFoundException ex)
+        {
+            Error(ex.Message);
+        }
+        return BackToList(returnUrl);
+    }
+
     // POST /Stations/Delete/{id}
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id, string? returnUrl)

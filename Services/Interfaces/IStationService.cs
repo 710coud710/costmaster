@@ -10,5 +10,6 @@ public interface IStationService
     Task<StationDto> CreateAsync(StationRequest req);
     Task<StationDto> UpdateAsync(int id, StationRequest req);
     Task<StationDto> SetActiveAsync(int id, bool isActive);
+    Task<StationDto> SetCostAsync(int id, decimal? cost);
     Task DeleteAsync(int id);
 }

@@ -23,7 +23,7 @@
                         <th>@Html.SortHeader(state, L["Station.Cost"].Value, "stationCost")</th>
                         <th>@L["Common.Status"]</th>
                         <th>@Html.SortHeader(state, L["Station.CreatedAt"].Value, "createAt")</th>
-                        @* <th class="text-end">Thao tác</th> *@
+                        <th class="text-end">@L["Common.Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -52,7 +52,15 @@
                                 }
                             </td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>
-                            @* <td class="text-end text-nowrap">
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-primary"
+                                        data-bs-toggle="modal" data-bs-target="#costEditModal"
+                                        data-id="@s.Id" data-cost="@Fmt.Num(s.StationCost)" data-station="@(s.StationCode + " - " + s.StationName)">
+                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
+                                </button>
+                            </td>
+                            @* Thao tác cũ (sửa toàn bộ / bật-tắt / xóa), tạm ẩn:
+                            <td class="text-end text-nowrap">
                                 <a asp-action="Edit" asp-route-id="@s.Id" asp-route-returnUrl="@returnUrl" class="btn btn-sm btn-outline-primary" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </a>
@@ -88,3 +96,50 @@
         <partial name="_Pager" model="Model.State" />
     </div>
 </div>
+
+@* ---------- Modal sửa giá công đoạn ---------- *@
+<div class="modal fade" id="costEditModal" tabindex="-1" aria-labelledby="costEditTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form asp-action="EditCost" method="post" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="costEditTitle">@L["Station.EditCostTitle"]</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <div class="mb-3">
+                    <label class="form-label">@L["Field.Station"]</label>
+                    <input type="text" class="form-control" data-field="station" readonly />
+                </div>
+                <div>
+                    <label for="costEditInput" class="form-label">@L["Field.StationCost"]</label>
+                    <input id="costEditInput" name="stationCost" type="number" step="any" min="0" max="999999999999"
+                           class="form-control" placeholder="@L["Station.CostPlaceholder"]" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common.Cancel"]</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> @L["Common.Save"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Nút "Sửa" mang data-id / data-cost / data-station → điền vào modal.
+        (function () {
+            var modal = document.getElementById('costEditModal');
+            var cost = modal.querySelector('[name="stationCost"]');
+            modal.addEventListener('show.bs.modal', function (e) {
+                var btn = e.relatedTarget;
+                if (!btn) return;
+                modal.querySelector('[name="id"]').value = btn.dataset.id;
+                modal.querySelector('[data-field="station"]').value = btn.dataset.station;
+                cost.value = btn.dataset.cost || '';
+            });
+            modal.addEventListener('shown.bs.modal', function () { cost.focus(); cost.select(); });
+        })();
+    </script>
+}

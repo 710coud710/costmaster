@@ -74,6 +74,14 @@ public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
         return await GetByIdAsync(id);
     }
 
+    public async Task<StationDto> SetCostAsync(int id, decimal? cost)
+    {
+        var entity = await FindAsync(id);
+        entity.StationCost = cost;
+        await db.SaveChangesAsync();
+        return await GetByIdAsync(id);
+    }
+
     public async Task DeleteAsync(int id)
     {
         var entity = await FindAsync(id);
