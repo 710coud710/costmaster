@@ -49,8 +49,11 @@ public class BomIndexViewModel
 /// Kết quả nút Tính: Id các item đã lưu + cảnh báo (item thiếu chi phí nên không lưu, kèm lý do).
 public record BomCalcOutcome(List<int> ItemIds, List<string> Warnings);
 
-/// Một cột trạm trên trang kết quả (Metal002, Metal003...) kèm giá công đoạn (VND/phút, null = chưa có giá).
-public record StationColumnDto(int Id, string Code, string Name, decimal? Cost);
+///
+/// Một cột trạm trên trang kết quả (Metal002, Metal003...). Giá công đoạn trên header là giá lúc tính của từng item
+/// (<see cref="BomResultRowDto.StationCosts"/>, <see cref="BomResultViewModel.StationCostsOf"/>).
+///
+public record StationColumnDto(int Id, string Code, string Name);
 
 /// Một dòng trang kết quả tính: item + results_cost + thời gian (phút) tại từng trạm.
 public class BomResultRowDto
@@ -69,6 +72,11 @@ public class BomResultRowDto
     public string CalculatedBy { get; set; } = null!;
     /// Cấu hình (giá nhân công, tỉ giá, % USD) có hiệu lực lúc tính (system_config tại create_at).
     public PricingConfig Config { get; set; } = null!;
+    ///
+    /// station Id → giá công đoạn (VND / phút) có hiệu lực lúc tính (station_cost_history tại create_at);
+    /// null = trạm chưa từng có giá.
+    ///
+    public Dictionary<int, decimal?> StationCosts { get; set; } = [];
     /// station Id → time (phút) trong wo_config. Trạm item không đi qua thì không có khóa (hiển thị 0).
     public Dictionary<int, decimal> Times { get; set; } = [];
     /// Σ time các trạm của item (phút).
@@ -98,6 +106,18 @@ public class BomResultViewModel
 
     /// Các item đang xem được tính với cấu hình khác nhau (header ghi nhiều giá trị).
     public static bool MixedConfig(IEnumerable<BomResultRowDto> rows) => rows.Select(r => r.Config).Distinct().Count() > 1;
+
+    ///
+    /// Giá công đoạn của một trạm cho header cột trạm: giá lúc tính của các item đang xem, theo thứ tự thời điểm tính,
+    /// bỏ trùng và bỏ trống. Thường 1 giá; item tính trước / sau một lần đổi giá → nhiều giá (header ghi "a / b").
+    /// Trạm chưa từng có giá → danh sách rỗng (ô trống).
+    ///
+    public static List<decimal> StationCostsOf(IEnumerable<BomResultRowDto> rows, int stationId) =>
+        rows.OrderBy(r => r.CalculatedAt)
+            .Select(r => r.StationCosts.GetValueOrDefault(stationId))
+            .OfType<decimal>()
+            .Distinct()
+            .ToList();
 
     /// 
     /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).

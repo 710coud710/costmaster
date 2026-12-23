@@ -2,13 +2,14 @@
 
 ## 1. Tổng quan
 
-Database gồm 6 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)**, **cấu hình công đoạn / thời gian sản xuất (wo_config)**, **kết quả tính chi phí (results_cost)** và **cấu hình tính giá (system_config)**.
+Database gồm 7 bảng, quản lý **sản phẩm (item)**, **vật tư cấu thành (material_item)**, **trạm sản xuất (station)**, **lịch sử giá công đoạn (station_cost_history)**, **cấu hình công đoạn / thời gian sản xuất (wo_config)**, **kết quả tính chi phí (results_cost)** và **cấu hình tính giá (system_config)**.
 
 | Bảng | Mô tả |
 |---|---|
 | `item` | Danh mục sản phẩm / chi tiết (mã hàng, số bản vẽ) |
 | `material_item` | Vật tư / nguyên liệu cấu thành nên một item (BOM) |
 | `station` | Danh mục trạm / công đoạn sản xuất |
+| `station_cost_history` | Giá công đoạn của từng trạm, lưu cả lịch sử thay đổi; dòng `is_activate = 1` là giá đang áp dụng |
 | `wo_config` | Cấu hình thời gian gia công của một item tại một station |
 | `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item chỉ tính 1 lần, kết quả cố định |
 | `system_config` | Cấu hình tính giá (giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD), lưu cả lịch sử thay đổi |
@@ -20,6 +21,7 @@ erDiagram
     item ||..o{ material_item : "có vật tư"
     item ||..o{ wo_config : "được cấu hình"
     station ||..o{ wo_config : "được cấu hình"
+    station ||..o{ station_cost_history : "lịch sử giá"
     item ||..o| results_cost : "kết quả tính"
 
     item {
@@ -47,9 +49,17 @@ erDiagram
         nvarchar station_name
         nvarchar description
         bit isactive
-        decimal station_cost
         datetime create_at
         datetime update_at
+    }
+
+    station_cost_history {
+        int Id PK
+        int station_id
+        decimal station_cost
+        bit is_activate
+        datetime create_at
+        nvarchar create_by
     }
 
     wo_config {
@@ -80,7 +90,7 @@ erDiagram
     }
 ```
 
-> `system_config` không có quan hệ qua cột ID: kết quả tính tra giá trị cấu hình **theo thời điểm** (`system_config.create_at` ≤ `results_cost.create_at`), xem 3.6.
+> `system_config` không có quan hệ qua cột ID: kết quả tính tra giá trị cấu hình **theo thời điểm** (`system_config.create_at` ≤ `results_cost.create_at`), xem 3.7. Giá công đoạn tra theo cách tương tự trong `station_cost_history`, xem 3.4.
 
 ## 3. Chi tiết các bảng
 
@@ -120,13 +130,37 @@ erDiagram
 | `station_name` | NVARCHAR(100) | | Không | Tên trạm |
 | `description` | NVARCHAR(255) | | Có | Mô tả trạm |
 | `isactive` | BIT | | Không | Trạng thái hoạt động (1 = đang dùng, 0 = ngưng), mặc định 1 |
-| `station_cost` | DECIMAL(18,6) | | Có | Giá công đoạn (VND / phút); NULL = chưa có giá. Dùng tính Chi phí công đoạn |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
-> **Station không được trùng nhau:** mỗi trạm chỉ có một bản ghi, `station_code` là **UNIQUE** (ràng buộc `UQ_station_station_code`). Màn hình Stations báo lỗi ngay dưới ô Station Code khi thêm / sửa trùng mã; script tạo dữ liệu ban đầu chỉ thêm các mã chưa có.
+> **Station không được trùng nhau:** mỗi trạm chỉ có một bản ghi, `station_code` là **UNIQUE** (ràng buộc `UQ_station_station_code`). Màn hình Stations báo lỗi khi thêm trùng mã (không phân biệt hoa / thường), mã và tên không đổi sau khi tạo (giao diện chỉ sửa giá); script tạo dữ liệu ban đầu chỉ thêm các mã chưa có.
+>
+> **Giá công đoạn không nằm trong bảng này** (đã bỏ cột `station_cost`): giá hiện hành và lịch sử giá ở `station_cost_history` (3.4).
 
-### 3.4. `wo_config` — Cấu hình công đoạn
+### 3.4. `station_cost_history` — Lịch sử giá công đoạn
+
+| Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
+|---|---|---|---|---|
+| `Id` | INT IDENTITY | PK | Không | Khóa chính |
+| `station_id` | INT | INDEX (`station_id`, `create_at`) | Không | `Id` của trạm (tham chiếu `station.Id`, không đặt FK) |
+| `station_cost` | DECIMAL(28,16) | | Không | Giá công đoạn (VND / phút), 0 – 999,999,999,999, lưu đủ số lẻ (vd. `6598.57879924141`), không làm tròn |
+| `is_activate` | BIT | UNIQUE lọc (`station_id`) WHERE `is_activate = 1` | Không | `1` = giá đang áp dụng (mới nhất của trạm), `0` = giá cũ. Mặc định 1 |
+| `create_at` | DATETIME | | Không | Thời điểm **bắt đầu áp dụng** giá (UTC) |
+| `create_by` | NVARCHAR(100) | | Không | Người đổi giá, mặc định `'admin'` (chưa có đăng nhập) |
+
+> **Giá hiện hành** của một trạm = dòng `is_activate = 1` của trạm đó. Mỗi trạm có **tối đa 1** dòng như vậy (unique index lọc `UQ_station_cost_history_active`). Không có dòng nào → trạm **chưa có giá** (vd. Metal021). Mọi chỗ đọc giá (trang Stations, nút Tính, trang kết quả, Excel) đều qua bảng này.
+>
+> **Đổi giá** (trang Stations → Sửa giá, `spec.md` 5.4; chỉ đổi giá, mã và tên trạm không sửa được), trong **một transaction**: dòng đang áp dụng → `is_activate = 0`, rồi thêm dòng mới `is_activate = 1`, `create_at` = lúc lưu, `create_by` = người sửa. Giá không đổi → không thêm dòng. Thêm trạm có giá → dòng đầu tiên của trạm (`create_at` = `station.create_at`). Không sửa giá trị / thời điểm, không xóa dòng: dòng cũ chỉ đổi cờ `is_activate` 1 → 0. Trạm đã có giá thì không bỏ trống được, chỉ đổi sang giá khác (kể cả 0).
+>
+> **Thời gian áp dụng** của một dòng: từ `create_at` của nó đến `create_at` của dòng kế tiếp cùng trạm; dòng `is_activate = 1` áp dụng đến nay. Không có cột ngày kết thúc riêng.
+>
+> **Giá lúc tính:** nút Tính dùng giá hiện hành (`is_activate = 1`). Trang kết quả / Excel hiện giá có hiệu lực tại `results_cost.create_at`: dòng mới nhất của trạm có `create_at` ≤ `results_cost.create_at` (kể cả dòng đã về `is_activate = 0`); không có dòng nào như vậy (trạm chưa có giá lúc tính) → trống. Nhờ đó đổi giá không làm đổi báo giá cũ (giống `system_config`, 3.7).
+>
+> **Xem lịch sử** (`spec.md` 5.4, modal Lịch sử giá): các dòng của một trạm, mới nhất trước. Chênh lệch / "Áp dụng đến" tính từ dòng liền trước / kế tiếp cùng trạm theo `Id` (cùng thứ tự với `create_at`, vì dòng chỉ được thêm).
+>
+> **Nâng cấp DB cũ (script):** giá trong cột cũ `station.station_cost` (khác NULL) được chép thành dòng đầu tiên của trạm (`is_activate = 1`, `create_at` = `station.create_at`, `create_by` = `'admin'`), rồi xóa cột `station.station_cost`; cả hai bước trong một transaction. Giá ban đầu của 23 trạm (dữ liệu mẫu) chỉ ghi cho trạm vừa thêm, hoặc cho mọi trạm khi bảng còn trống (DB mới / DB cũ chưa từng có giá); `create_at` = `station.create_at`. Không biết giá cũ áp dụng từ lúc nào nên lấy ngày tạo trạm (gần đúng): mọi kết quả tính sau khi có trạm đều tìm được giá.
+
+### 3.5. `wo_config` — Cấu hình công đoạn
 
 | Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
 |---|---|---|---|---|
@@ -137,7 +171,7 @@ erDiagram
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 
-### 3.5. `results_cost` — Kết quả tính chi phí
+### 3.6. `results_cost` — Kết quả tính chi phí
 
 | Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
 |---|---|---|---|---|
@@ -155,7 +189,7 @@ erDiagram
 >
 > Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`.
 
-### 3.6. `system_config` — Cấu hình tính giá
+### 3.7. `system_config` — Cấu hình tính giá
 
 | Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
 |---|---|---|---|---|
@@ -178,6 +212,7 @@ erDiagram
 | `item.Id` → `material_item.Item_id` | 1 – N | Một item có nhiều vật tư |
 | `item.Id` → `wo_config.item_id` | 1 – N | Một item được cấu hình tại nhiều trạm |
 | `station.Id` → `wo_config.station_id` | 1 – N | Một trạm được cấu hình cho nhiều item |
+| `station.Id` → `station_cost_history.station_id` | 1 – N | Một trạm có nhiều lần đổi giá, tối đa 1 dòng đang áp dụng (`is_activate = 1`) |
 | `item.Id` → `results_cost.item_id` | 1 – 0..1 | Một item có tối đa một kết quả tính |
 
 `wo_config` đóng vai trò **bảng trung gian** cho quan hệ N – N giữa `item` và `station`, kèm thêm thông tin `time`.
@@ -219,6 +254,7 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – m�
 ## 6. Ghi chú
 
 - Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính (đồng thời dùng để lọc item chưa tính ở trang BOM); INDEX `IX_results_cost_create_at` cho Lịch sử tính.
+- `station_cost_history`: UNIQUE lọc `UQ_station_cost_history_active` (`station_id`) WHERE `is_activate = 1` — mỗi trạm tối đa 1 giá đang áp dụng, hai lần đổi giá cùng lúc thì một lần bị chặn; INDEX `IX_station_cost_history_station_create_at` (`station_id`, `create_at`) cho tra giá lúc tính và modal Lịch sử giá.
 - Nên thống nhất cách đặt tên cột (hiện có cả `Item_id` và `item_id`, `Id` và `Item_no`) — ví dụ dùng toàn bộ snake_case chữ thường.
 - Đã có index cho các cột ID tham chiếu: `IX_material_item_Item_id`, `IX_wo_config_station_id`; `wo_config.item_id` dùng index của ràng buộc `UQ_wo_config_item_station`.
 - `create_at` / `update_at` có thể đổi tên thành `created_at` / `updated_at` cho đúng chuẩn; nếu đổi vẫn giữ mặc định `GETUTCDATE()` (UTC).

@@ -9,6 +9,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Item> Items => Set<Item>();
     public DbSet<MaterialItem> MaterialItems => Set<MaterialItem>();
     public DbSet<Station> Stations => Set<Station>();
+    public DbSet<StationCostHistory> StationCostHistories => Set<StationCostHistory>();
     public DbSet<WoConfig> WoConfigs => Set<WoConfig>();
     public DbSet<ResultCost> ResultCosts => Set<ResultCost>();
     public DbSet<SystemConfig> SystemConfigs => Set<SystemConfig>();
@@ -57,10 +58,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.Property(x => x.StationName).HasColumnName("station_name").HasMaxLength(100).IsRequired();
             b.Property(x => x.Description).HasColumnName("description").HasMaxLength(255);
             b.Property(x => x.IsActive).HasColumnName("isactive");
-            b.Property(x => x.StationCost).HasColumnName("station_cost").HasPrecision(18, 6);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
             b.HasIndex(x => x.StationCode).IsUnique();
+        });
+
+        mb.Entity<StationCostHistory>(b =>
+        {
+            b.ToTable("station_cost_history");
+            b.Property(x => x.Id).HasColumnName("Id");
+            b.Property(x => x.StationId).HasColumnName("station_id");
+            b.Property(x => x.StationCost).HasColumnName("station_cost").HasPrecision(28, 16);
+            b.Property(x => x.IsActivate).HasColumnName("is_activate");
+            b.Property(x => x.CreateAt).HasColumnName("create_at");
+            b.Property(x => x.CreateBy).HasColumnName("create_by").HasMaxLength(100).IsRequired();
+            b.HasIndex(x => new { x.StationId, x.CreateAt }).HasDatabaseName("IX_station_cost_history_station_create_at");
+            // Mỗi trạm tối đa 1 giá đang áp dụng (index lọc trong script).
+            b.HasIndex(x => x.StationId).IsUnique().HasFilter("[is_activate] = 1")
+                .HasDatabaseName(StationCostHistory.ActiveIndexName);
         });
 
         mb.Entity<WoConfig>(b =>

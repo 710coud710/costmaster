@@ -21,8 +21,10 @@ public static class Fmt
         : TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc), Vn)
             .ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
-    /// Số thập phân, dấu chấm, bỏ số 0 thừa: 17.200000 → "17.2". Null → "".
-    public static string Num(decimal? v) => v?.ToString("0.##########", CultureInfo.InvariantCulture) ?? "";
+    /// Số thập phân đủ mọi chữ số lẻ (không làm tròn), dấu chấm, bỏ số 0 thừa:
+    /// 17.200000 → "17.2", 6598.5787992414100000 → "6598.57879924141". Null → "".
+    /// Dùng cả để điền sẵn ô nhập trong modal Sửa, nên không được cắt bớt số lẻ.
+    public static string Num(decimal? v) => v?.ToString("0.############################", CultureInfo.InvariantCulture) ?? "";
 
     /// Tiền (VND): phân cách hàng nghìn bằng dấu phẩy, tối đa 2 số lẻ: 1234567.5 → "1,234,567.5". Null → "".
     public static string Money(decimal? v) => v?.ToString("#,##0.##", CultureInfo.InvariantCulture) ?? "";

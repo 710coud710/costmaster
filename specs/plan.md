@@ -1,8 +1,96 @@
-# Kế hoạch refactor: MVC, giảm số file
+# Kế hoạch
+
+1. [Lịch sử giá công đoạn (`station_cost_history`)](#1-lịch-sử-giá-công-đoạn-station_cost_history--đã-làm) — đã làm, đã chạy script trên server
+2. [Refactor: MVC, giảm số file](#2-refactor-mvc-giảm-số-file--đã-xong) — đã xong
+3. [Việc còn mở](#3-việc-còn-mở)
 
 Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem trong git history (commit `0f8a207`).
 
-## Mục tiêu
+## 1. Lịch sử giá công đoạn (`station_cost_history`) — đã làm
+
+Thiết kế bảng: [`DATABASE.md`](./DATABASE.md) 3.4. Giao diện và quy tắc: [`spec.md`](./spec.md) 5.4 (Stations, Lịch sử giá), 5.6 (Chi phí công đoạn), 5.7 (giá lúc tính), 6.1, 7.1, 9.
+
+### Mục tiêu
+
+- Bỏ cột `station.station_cost`. Giá công đoạn lưu ở bảng mới `station_cost_history`, mỗi lần đổi giá thêm 1 dòng.
+- Cột `is_activate`: `1` = giá mới nhất (đang áp dụng), mỗi trạm tối đa 1 dòng; đổi giá thì dòng cũ tự về `0`. Mọi truy vấn giá đi qua bảng này.
+- **Sửa chỉ đổi giá**: mã và tên công đoạn không sửa được (bổ sung theo yêu cầu khi triển khai).
+- **Lịch sử giá** (modal trên trang Stations): chọn công đoạn → các lần đổi giá (chênh lệch so với giá trước) và **thời gian áp dụng** (từ … đến …), mới nhất trước.
+- Trang kết quả / Excel hiện giá trạm **lúc tính**, đổi giá không làm đổi báo giá cũ (như `system_config`).
+- Giữ nguyên: công thức tính, làm tròn, URL đang có (trừ `POST /Stations/Edit` → `POST /Stations/EditCost`), giá 16 số lẻ.
+
+### Quyết định
+
+| Vấn đề | Chọn | Lý do |
+|---|---|---|
+| Thời gian áp dụng | Từ `create_at` (lúc lưu) đến `create_at` của dòng kế tiếp cùng trạm | Khớp quy tắc "dòng `is_activate = 1` là giá hiện hành"; không cần cột ngày kết thúc |
+| Trạm chưa có giá | Không có dòng `is_activate = 1` | `station_cost` NOT NULL, lịch sử không có dòng "giá rỗng" |
+| Bỏ trống giá khi trạm đã có giá | Không cho, chỉ đổi sang giá khác (kể cả 0) | Như trên. Trước đây được (lưu NULL) |
+| Sửa mà giá không đổi | Không thêm dòng, thông báo "không thay đổi" | Lịch sử chỉ chứa lần đổi giá thật |
+| Sửa tên / mã | Không cho: Sửa chỉ có ô giá (`POST /Stations/EditCost`), mã và tên chỉ đọc | Yêu cầu "ko sửa tên, chỉ sửa giá" |
+| Hai lần đổi giá cùng lúc | Unique index lọc chặn, báo lỗi | Không bao giờ có 2 giá hiện hành |
+| Giá trên trang kết quả / Excel | Dòng mới nhất có `create_at` ≤ `results_cost.create_at`; không có → trống | Giống `system_config`; báo giá cũ giữ đúng giá trạm lúc tính. Không lấy "dòng đầu tiên" như `system_config`: trạm chưa có giá lúc tính thì chi phí công đoạn cũng để trống |
+| "Áp dụng từ" của giá chép từ cột cũ / giá ban đầu | `station.create_at` | Không biết giá cũ có từ lúc nào; lấy ngày tạo trạm thì mọi kết quả tính sau khi có trạm đều tìm được giá (dùng `update_at` sẽ làm báo giá cũ mất giá trạm) |
+| Giá ban đầu (23 trạm mẫu) | Chỉ trạm vừa thêm, hoặc mọi trạm khi bảng lịch sử còn trống | Chạy lại script không ghi đè giá đã đổi trên app |
+| Xem lịch sử | Modal, chỉ có ô chọn công đoạn; mới nhất trước; không lọc / sắp xếp / phân trang; trang tải sẵn lịch sử mọi trạm | Mỗi năm chỉ đổi giá 1–2 lần. Bản đầu là trang riêng `/Stations/PriceHistory` có bộ lọc + sắp xếp, đã bỏ theo yêu cầu |
+| Giá đặt trước cho ngày tương lai | Chưa làm (spec 11) | Mâu thuẫn với "dòng mới nhất = giá hiện hành" |
+
+### Các bước
+
+#### 1.1. Database — `database/QES_create_tables.sql`
+
+- [x] Tạo bảng `station_cost_history` (`IF OBJECT_ID(...) IS NULL`), cột như DATABASE.md 3.4: mặc định `is_activate` = 1, `create_at` = `GETUTCDATE()`, `create_by` = `N'admin'`.
+- [x] Index `IX_station_cost_history_station_create_at` (`station_id`, `create_at`); unique lọc `UQ_station_cost_history_active` (`station_id`) `WHERE is_activate = 1`. Index lọc cần `QUOTED_IDENTIFIER ON` mà sqlcmd mặc định OFF → đầu script đặt `SET ANSI_NULLS ON; SET QUOTED_IDENTIFIER ON;`.
+- [x] Chuyển giá cũ: nếu cột `station.station_cost` còn, chép các giá khác NULL sang (`is_activate` = 1, `create_at` = `station.create_at`, `create_by` = `admin`, chỉ trạm chưa có dòng lịch sử), rồi `DROP COLUMN station_cost`, cả hai trong một transaction (`XACT_ABORT ON`). Câu chép viết trong `EXEC(N'...')`, vì batch tham chiếu cột không tồn tại sẽ lỗi ngay khi biên dịch.
+- [x] Bỏ 2 khối nâng cấp cũ của `station_cost` (thêm cột + điền giá, nới lên DECIMAL(28,16)). Nếu giữ, chạy lại script sẽ **thêm lại cột vừa xóa**.
+- [x] Bỏ `station_cost` trong `CREATE TABLE station` và trong INSERT dữ liệu ban đầu. Dữ liệu mẫu để trong biến bảng `@seed` (`COLLATE DATABASE_DEFAULT` để không lỗi collation), INSERT trạm dùng `OUTPUT inserted.Id`, rồi ghi giá ban đầu (`create_at` = `station.create_at`) **chỉ cho trạm vừa thêm**, hoặc cho mọi trạm mẫu khi bảng lịch sử còn trống. Metal021 vẫn không có giá.
+
+#### 1.2. Entity, DbContext
+
+- [x] `Models/Entities.cs`: bỏ `Station.StationCost`; thêm `StationCostHistory` (`Id`, `StationId`, `StationCost`, `IsActivate`, `CreateAt`, `CreateBy`). Không kế thừa `BaseEntity` (không có `update_at`), service tự gán `CreateAt` như `SystemConfig`.
+- [x] `Data/AppDbContext.cs`: map bảng / cột, `HasPrecision(28, 16)`, khai báo 2 index (`HasFilter("[is_activate] = 1")`) cho khớp script.
+
+#### 1.3. Stations — `StationService`, `StationsController`, view
+
+- [x] `Query()`: giá hiện hành và "Áp dụng từ" lấy bằng subquery dòng `is_activate = 1`. Sắp xếp `stationcost` theo giá đó, thêm `costfrom`.
+- [x] `CreateAsync`: có giá → trong một transaction lưu trạm, rồi thêm dòng lịch sử đầu tiên với `Id` vừa có (`create_at` = `station.create_at`).
+- [x] `UpdateCostAsync` (thay `UpdateAsync`, **chỉ đổi giá**): giá khác giá hiện hành → trong một transaction `ExecuteUpdateAsync` dòng hiện hành về `is_activate = 0` **trước**, rồi thêm dòng mới (đúng thứ tự để không vướng unique index lọc). Giá không đổi → không ghi. Ô giá trống mà trạm đã có giá → `BadRequestException`. Vi phạm `UQ_station_cost_history_active` → `ConflictException`.
+- [x] `public LoadCostsAsync()` → `StationCosts` gồm `Current(stationId)` và `At(stationId, thờiĐiểm)` (dòng mới nhất có `create_at` ≤ thời điểm, không có → null). `BomService` gọi sang.
+- [x] `GetPriceHistoryAsync()`: lịch sử mọi trạm (đọc 1 lần), mỗi trạm mới nhất trước; giá trước / "Áp dụng đến" = dòng liền trước / kế tiếp cùng trạm theo `Id` (cùng thứ tự với `create_at`, vì dòng chỉ được thêm).
+- [x] `StationsController`: `EditCost` (thay `Edit`); `Index` truyền thêm lịch sử giá cho modal.
+- [x] `Views/Stations/Index.cshtml`: nút **Lịch sử giá** đầu trang, cột **Áp dụng từ**, menu ⋯ có **Sửa giá** (modal: mã, tên chỉ đọc; giá hiện hành + thời điểm áp dụng; ô giá mới) và **Lịch sử giá** (modal: ô chọn công đoạn + bảng). Thông báo khi đổi giá có thời điểm áp dụng.
+- [x] Key dịch vi + ja: 29 key mới nhóm `Station` + `Result.MixedStationCost`; bỏ `Station.EditTitle`, `Station.Updated` (không còn dùng). Hai file giữ cùng bộ key.
+
+#### 1.4. BOM — `BomService`
+
+- [x] `CalculateAsync`: giá trạm lấy từ `StationService.LoadCostsAsync().Current`, thay cho `station.StationCost`. Cách tính và làm tròn giữ nguyên.
+- [x] `GetResultAsync` / `ExportExcel`: giá trên header cột Metal = `At(stationId, results_cost.create_at)` của từng item; các item có giá khác nhau → nối " / " theo thứ tự thời điểm tính (giống cấu hình); Excel: một giá → ô số đủ số lẻ, nhiều giá → chữ.
+
+#### 1.5. Kiểm tra
+
+- [x] Build: 0 lỗi, 0 cảnh báo.
+- [x] Script trên DB test local: DB mới (23 trạm, 22 giá); DB cũ `station_cost` DECIMAL(18,6) có giá đã sửa / NULL / trạm thêm tay / trạm mẫu bị xóa → giá chép sang đúng từng số, "Áp dụng từ" = `station.create_at`, giá NULL không có dòng, cột cũ bị xóa, chạy lại 2 lần không đổi gì; bước chuyển giá lỗi mà vẫn chạy tiếp (kiểu SSMS) → không ghi gì, sửa lỗi chạy lại thì đúng; DB đổi collation sau khi tạo bảng → không lỗi. (Sửa 2 lỗi tìm được: giá mẫu ghi đè khi bước chuyển giá lỗi; xung đột collation khi so `station_code`.)
+- [x] Chạy thử app trên DB mới: danh sách, Sửa giá (2 lần) → modal Lịch sử giá đủ 3 dòng mới nhất trước, chênh lệch, badge Đang áp dụng, 23 trạm trong ô chọn, trạm chưa có giá; giao diện ja.
+- [ ] Các bước dưới chưa chạy hết (dừng giữa chừng theo yêu cầu). Trên DB test riêng (không ghi gì lên `192.168.4.10`):
+  - Thêm trạm có giá và không có giá.
+  - Đổi giá 2 lần → 3 dòng, chỉ dòng cuối `is_activate = 1`.
+  - Chỉ sửa tên → không thêm dòng.
+  - Bỏ trống giá → báo lỗi.
+  - 16 số lẻ được nhận, 17 số lẻ bị từ chối.
+  - 2 request đổi giá song song → 1 request lỗi, vẫn chỉ 1 dòng `is_activate = 1`.
+- [ ] Tính trước và sau khi đổi giá: `process_cost` theo giá lúc bấm Tính. Trang kết quả và Excel của item tính trước vẫn hiện giá cũ; xem chung 2 item → "giá cũ / giá mới".
+- [ ] So sánh trước / sau (như đợt refactor) cho các trang không liên quan (Products, Import, Lịch sử tính, Cấu hình): HTML giống hệt.
+
+### Rủi ro
+
+- Script **xóa cột** `station.station_cost`: bản code đang chạy lỗi ngay ở Stations, nút Tính, trang kết quả. Thứ tự deploy: dừng app → backup DB → chạy script → chép code mới → bật lại. Ở máy local cũng phải dừng `dotnet run` trước.
+- Không lùi được bằng script cũ (cột đã bị xóa). Muốn lùi phải tự thêm lại cột từ các dòng `is_activate = 1`, nên phải backup DB server trước khi chạy.
+- Giá chép từ cột cũ có "Áp dụng từ" = ngày tạo trạm (gần đúng). Báo giá tính trước đó vẫn hiện giá này, vì không còn dữ liệu giá cũ hơn (giống hành vi hiện tại).
+- DB local và server đang có `station_cost` DECIMAL(18,6): giá chép sang chỉ có 6 số lẻ (vd. Metal005 = `6598.578799`). Cần nhập lại giá đủ số lẻ qua Sửa; việc này sẽ tạo thêm 1 dòng lịch sử.
+
+## 2. Refactor: MVC, giảm số file — đã xong
+
+### Mục tiêu
 
 - Project chỉ còn các phần chính: **Controllers, Models, Views, Services, Data**.
 - **Mỗi màn hình có 1 controller + 1 service.** Hàm dùng chung để `public` trong service của màn hình sở hữu nó, service khác inject và gọi sang (không tách lớp "common").
@@ -11,7 +99,7 @@ Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem 
 - Bỏ action / màn hình không còn dùng.
 - **Không đổi hành vi**: URL, công thức tính, import, Excel, song ngữ giữ nguyên.
 
-## Kết quả (nhánh `refactor/simplify`)
+### Kết quả (nhánh `refactor/simplify`)
 
 | | Trước | Sau |
 |---|---|---|
@@ -20,7 +108,7 @@ Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem 
 | Service | 14 class + 12 interface | 7 class |
 | Key dịch mỗi ngôn ngữ | 323 | 293 |
 
-### Màn hình → controller → service
+#### Màn hình → controller → service
 
 | Màn hình | Controller | Service | Gọi sang service khác |
 |---|---|---|---|
@@ -35,7 +123,7 @@ Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem 
 
 `AppController` là lớp cơ sở của mọi controller (`Success` / `Error` / `Info`, `LocalOrNull`).
 
-### Cấu trúc
+#### Cấu trúc
 
 ```
 QES/
@@ -60,9 +148,9 @@ QES/
 - Mỗi thư mục một namespace: `QES.Controllers`, `.Services`, `.Models`, `.Helpers`, `.Data`.
 - Đổi cấu trúc bảng: sửa `QES_create_tables.sql` (viết kiểu `IF NOT EXISTS` để chạy lại an toàn) + entity / `AppDbContext`, chạy script trên DB **trước** khi chép code mới.
 
-## Đã làm
+### Đã làm
 
-### 1. Xóa code không dùng
+#### 1. Xóa code không dùng
 
 - [x] Dashboard: `HomeController.Index`, `DashboardService` + interface, `DashboardViewModel`, `Views/Home/Index`. `/Home` giờ trả 404; trang mặc định `/` vẫn là BOM.
 - [x] Stations: Create / Edit / ToggleActive / Delete cùng 3 view, `StationFormViewModel`, `StationRequest` và 4 hàm service. Giữ `Index` và `EditCost`.
@@ -71,11 +159,11 @@ QES/
 - [x] 30 key dịch không còn dùng (`Dashboard.*`, `Station.Create*`, `Product.Create*`...).
 - [x] Package `Microsoft.EntityFrameworkCore.Design` (chỉ cần cho EF migrations).
 
-### 2. Gộp Models
+#### 2. Gộp Models
 
 - [x] `Entities/`, `DTOs/`, `ViewModels/`, `Exceptions/` → `Models/` (1 file mỗi màn hình). Bỏ class trùng (`ItemRequest`, `MaterialItemRequest`, `WoConfigRequest`...) và hàm chuyển đổi `ToRequest()`.
 
-### 3. Services: bỏ interface, mỗi màn hình 1 service
+#### 3. Services: bỏ interface, mỗi màn hình 1 service
 
 - [x] Xóa `Services/Interfaces/` (12 file).
 - [x] `ItemService` + `MaterialItemService` + `WoConfigService` → `ItemService`.
@@ -83,25 +171,25 @@ QES/
 - [x] `CapacityImportService` + `BomImportService` + `ImportFileReader` + `CsvParser` + `ImportSampleBuilder` + `Helpers/ImportFileStore` → `ImportService`.
 - [x] Hàm dùng chung để public: `PriceProductService.GetAllAsync`, `SystemConfigService.LoadAsync` (BomService gọi khi tính và hiện kết quả).
 
-### 4. Controllers, Helpers
+#### 4. Controllers, Helpers
 
 - [x] `LanguageController` → `HomeController.SetLanguage` (`POST /Home/SetLanguage`).
 - [x] `Fmt` + `HtmlHelpers` → `Helpers/ViewHelpers.cs`; 3 file `Localization/` → `Helpers/Localization.cs`.
 
-### 5. Kiểm tra
+#### 5. Kiểm tra
 
 - [x] Build: 0 lỗi, 0 cảnh báo.
 - [x] Chạy bản **trước** và **sau** refactor trên 2 DB test riêng (`localhost\SQLEXPRESS`, tạo bằng `QES_create_tables.sql` + store giá giả), cùng 102 request: Import (xem trước, xác nhận, hủy, CSV + XLSX, file lỗi, file mẫu), BOM → Tính → Kết quả, Xuất Excel (vi + ja), Lịch sử, Products (sửa item, thêm / sửa / xóa vật tư và công đoạn, các ca lỗi), Stations sửa giá, Cấu hình, đổi ngôn ngữ. **Kết quả giống hệt** (HTML, nội dung Excel), trừ `/Home` (Dashboard đã bỏ → 404). Log không có key dịch thiếu, không có exception.
 - [x] Không ghi gì lên server `192.168.4.10`.
 
-## Rủi ro và lưu ý
+### Rủi ro và lưu ý
 
 - Diff lớn (đổi namespace, chuyển file) → nên merge sớm, tránh có nhánh khác sửa cùng file trong lúc làm.
 - Link / bookmark cũ tới `/Home`, `/Stations/Create`, `/Stations/Edit/{id}`, `/Items/Create` giờ trả 404.
 - `appsettings.json` đang chứa mật khẩu DB và đã commit vào git → nên chuyển sang user-secrets hoặc biến môi trường (ngoài phạm vi refactor).
 
-## Việc còn mở từ kế hoạch cũ
+## 3. Việc còn mở
 
 - [ ] Công thức cột Phân loại.
 - [ ] 37 dòng `results_cost` trên server trỏ tới item đã bị xóa — chưa xóa, chờ quyết định.
-- [ ] Server `192.168.4.10` chưa có `system_config` → chạy `database/QES_create_tables.sql` trên server trước khi deploy.
+- [x] 23/12/2026: đã chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`): tạo `station_cost_history`, chép 23 giá (đủ số lẻ, Áp dụng từ = 16/12/2026 08:55 giờ VN), xóa cột `station.station_cost`. Từ đây chỉ chạy bản code mới với DB này.

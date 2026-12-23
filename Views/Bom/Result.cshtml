@@ -64,9 +64,13 @@
                         <th></th>
                         <th class="price-pct" title="@mixedTitle">@L["Result.UnitPrice"]<br />@L["Result.PerMinute", laborRates]</th>
                         <th></th>
+                        @* Giá công đoạn lúc tính (station_cost_history); item tính với giá khác nhau → "a / b". Tooltip: giá đủ số lẻ. *@
                         @foreach (var s in Model.Stations)
                         {
-                            <th class="price-pct num">@Fmt.Money2(s.Cost)</th>
+                            var costs = BomResultViewModel.StationCostsOf(Model.Rows, s.Id);
+                            var fullCosts = costs.Count == 0 ? null : string.Join(" / ", costs.Select(v => Fmt.Num(v)));
+                            var costTitle = costs.Count > 1 ? L["Result.MixedStationCost", fullCosts!].Value : fullCosts;
+                            <th class="price-pct num" title="@costTitle">@(string.Join(" / ", costs.Select(v => Fmt.Money2(v))))</th>
                         }
                         <th></th>
                     </tr>

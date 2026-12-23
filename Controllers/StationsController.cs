@@ -1,10 +1,11 @@
+using QES.Helpers;
 using QES.Models;
 using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace QES.Controllers;
 
-/// Màn hình Danh sách công đoạn: danh sách trạm + sửa giá công đoạn.
+/// Màn hình Danh sách công đoạn: danh sách trạm, thêm, sửa giá, tạm dừng / kích hoạt lại, lịch sử giá (modal).
 public class StationsController(StationService stations) : AppController
 {
     // GET /Stations?search=&isActive=&page=&sortBy=&sortDir=
@@ -24,31 +25,54 @@ public class StationsController(StationService stations) : AppController
             Query = q,
             Items = result.Items,
             State = ListState.From(q, result, new { isActive = q.IsActive }),
+            PriceHistory = await stations.GetPriceHistoryAsync(),
         });
     }
 
-    // POST /Stations/EditCost — modal "Sửa" trên danh sách: chỉ sửa giá công đoạn (VND/phút); để trống = chưa có giá.
+    // POST /Stations/Create — nút "Thêm công đoạn": mã, tên, giá. Công đoạn mới ở trạng thái hoạt động.
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> EditCost(int id, decimal? stationCost, string? returnUrl)
-    {
-        if (!ModelState.IsValid || stationCost is < 0 or > 999999999999m)
-        {
-            Error(L["Validation.NonNegative", L["Field.StationCost"].Value]);
-            return BackToList(returnUrl);
-        }
-        try
-        {
-            var updated = await stations.SetCostAsync(id, stationCost);
-            Success(L["Station.CostUpdated", updated.StationCode]);
-        }
-        catch (NotFoundException ex)
-        {
-            Error(ex.Message);
-        }
-        return BackToList(returnUrl);
-    }
+    public Task<IActionResult> Create(StationFormModel form, string? returnUrl)
+        => RunAndBack(returnUrl, async () =>
+            Success(L["Station.Created", (await stations.CreateAsync(form)).StationCode]));
 
-    /// Quay lại danh sách đang xem (giữ search / lọc / trang) nếu returnUrl hợp lệ.
-    private IActionResult BackToList(string? returnUrl) =>
-        LocalOrNull(returnUrl) is { } url ? LocalRedirect(url) : RedirectToAction(nameof(Index));
+    // POST /Stations/EditCost — menu "⋯" → Sửa giá: chỉ đổi giá (mã, tên giữ nguyên), lưu thành 1 dòng lịch sử giá.
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> EditCost(StationCostFormModel form, string? returnUrl)
+        => RunAndBack(returnUrl, async () =>
+        {
+            var change = await stations.UpdateCostAsync(form);
+            if (change.Changed) Success(L["Station.CostChanged", change.StationCode, Fmt.Time(change.AppliedFrom)]);
+            else Info(L["Station.CostUnchanged", change.StationCode]);
+        });
+
+    // POST /Stations/SetActive — menu "⋯" → Tạm dừng (active=false) / Kích hoạt lại (active=true).
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> SetActive(int id, bool active, string? returnUrl)
+        => RunAndBack(returnUrl, async () =>
+            Success(L[active ? "Station.Resumed" : "Station.Paused", (await stations.SetActiveAsync(id, active)).StationCode]));
+
+    /// Kiểm tra ModelState, chạy thao tác (tự ghi thông báo Success / Info), lỗi → Error (gộp các lỗi thành một thông báo),
+    /// rồi quay lại trang đang xem (giữ sắp xếp / trang) nếu returnUrl hợp lệ.
+    private async Task<IActionResult> RunAndBack(string? returnUrl, Func<Task> action)
+    {
+        if (!ModelState.IsValid)
+        {
+            var messages = ModelState.Values.SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrEmpty(e.ErrorMessage) ? L["Product.InvalidInput"].Value : e.ErrorMessage)
+                .Distinct();
+            Error(string.Join(" ", messages));
+        }
+        else
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception ex) when (ex is NotFoundException or ConflictException or BadRequestException)
+            {
+                Error(ex.Message);
+            }
+        }
+        return LocalOrNull(returnUrl) is { } url ? LocalRedirect(url) : RedirectToAction(nameof(Index));
+    }
 }

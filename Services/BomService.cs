@@ -10,10 +10,11 @@ namespace QES.Services;
 
 /// 
 /// Màn hình BOM: danh sách vật tư (material_item JOIN item), nút Tính (lưu results_cost), trang kết quả và xuất Excel.
-/// Dùng chung: <see cref="PriceProductService.GetAllAsync"/> (bảng giá), <see cref="SystemConfigService.LoadAsync"/> (cấu hình).
+/// Dùng chung: <see cref="PriceProductService.GetAllAsync"/> (bảng giá), <see cref="SystemConfigService.LoadAsync"/> (cấu hình),
+/// <see cref="StationService.LoadCostsAsync"/> (giá công đoạn hiện hành / lúc tính, bảng station_cost_history).
 /// </>
 public class BomService(AppDbContext db, PriceProductService priceProducts, SystemConfigService configs,
-    IStringLocalizer<SharedResource> L)
+    StationService stationService, IStringLocalizer<SharedResource> L)
 {
     // ==================== Danh sách BOM ====================
 
@@ -113,14 +114,18 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             throw new BadRequestException(L["Bom.ItemsAlreadyCalculated", string.Join(", ", names)]);
         }
 
-        // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn từng trạm.
+        // Thời gian (phút) của item tại từng trạm (wo_config) + giá công đoạn hiện hành từng trạm
+        // (station_cost_history, dòng is_activate = 1; không có → chưa có giá).
         var times = (await db.WoConfigs.AsNoTracking()
                 .Where(w => ids.Contains(w.ItemId))
                 .Select(w => new StationTime(w.ItemId, w.StationId, w.Time))
                 .ToListAsync())
             .ToLookup(w => w.ItemId);
-        var stations = await db.Stations.AsNoTracking()
-            .ToDictionaryAsync(s => s.Id, s => (s.StationCode, s.StationCost));
+        var costs = await stationService.LoadCostsAsync();
+        var stations = (await db.Stations.AsNoTracking()
+                .Select(s => new { s.Id, s.StationCode })
+                .ToListAsync())
+            .ToDictionary(s => s.Id, s => (s.StationCode, costs.Current(s.Id)));
 
         // Cùng một thời điểm / người tính cho cả lượt bấm Tính.
         var now = DateTime.UtcNow;
@@ -182,7 +187,8 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
     ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
     /// - Chi phí nhân công = tổng thời gian công đoạn (Σ wo_config.time, phút) × <paramref name="laborRate"/>
     ///   (giá nhân công VND / phút, system_config.labor_rate lúc tính).
-    /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
+    /// - Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn hiện hành của trạm, station_cost_history is_activate = 1).
+    ///   Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
     /// 
@@ -256,8 +262,10 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
         var stations = await db.Stations.AsNoTracking()
             .OrderBy(s => s.StationCode)
-            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName, s.StationCost))
+            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName))
             .ToListAsync();
+        // Giá công đoạn lúc tính của từng item (station_cost_history tại results_cost.create_at).
+        var costs = await stationService.LoadCostsAsync();
 
         var results = await (
             from r in db.ResultCosts.AsNoTracking()
@@ -286,6 +294,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
                 CalculatedAt = r.CreateAt,
                 CalculatedBy = r.CreateBy,
                 Config = configHistory.At(r.CreateAt),
+                StationCosts = stations.ToDictionary(s => s.Id, s => costs.At(s.Id, r.CreateAt)),
                 Times = times[id].ToDictionary(w => w.StationId, w => w.Time),
             };
         }).ToList();
@@ -337,10 +346,13 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         // Giá nhân công lúc tính; item tính với cấu hình khác nhau → "a / b" như trang kết quả.
         ws.Cell(top, colCost + 1).Value = L["Result.UnitPrice"].Value + "\n"
             + L["Result.PerMinute", BomResultViewModel.ConfigText(data.Rows, c => c.LaborRate, v => Fmt.Money(v))].Value;
+        // Giá công đoạn lúc tính: một giá → ô số (đủ số lẻ); item tính với giá khác nhau → chữ "a / b" như trang kết quả.
         for (var i = 0; i < stations.Count; i++)
         {
             var c = ws.Cell(top, colStation + i);
-            if (stations[i].Cost is { } cost) c.Value = cost;
+            var costs = BomResultViewModel.StationCostsOf(data.Rows, stations[i].Id);
+            if (costs.Count == 1) c.Value = costs[0];
+            else if (costs.Count > 1) c.Value = string.Join(" / ", costs.Select(v => Fmt.Money2(v)));
             c.Style.NumberFormat.Format = StationCostFormat;
         }
 

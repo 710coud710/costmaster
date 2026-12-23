@@ -5,8 +5,6 @@ using Microsoft.EntityFrameworkCore;
 namespace QES.Models;
 
 // Dùng chung cho mọi màn hình: phân trang / sắp xếp, trạng thái danh sách, lỗi nghiệp vụ, trang lỗi, người dùng hiện tại.
-
-/// 
 /// Người dùng đang thao tác (ghi vào create_by). Chưa có đăng nhập → luôn "admin".
 /// Khi có đăng nhập: chỉ sửa chỗ này (đọc HttpContext.User.Identity.Name).
 /// 
@@ -16,11 +14,8 @@ public static class CurrentUser
 }
 
 // ---------- Lỗi nghiệp vụ: service ném, controller bắt và hiện thông báo ----------
-
 public class NotFoundException(string message) : Exception(message);
-
 public class ConflictException(string message) : Exception(message);
-
 public class BadRequestException(string message) : Exception(message);
 
 // ---------- Phân trang, tìm kiếm, sắp xếp ----------

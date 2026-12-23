@@ -1,4 +1,8 @@
 -- Tạo bảng cho database QES (không có FOREIGN KEY, chỉ có khóa chính Id IDENTITY)
+-- Index lọc của station_cost_history cần QUOTED_IDENTIFIER / ANSI_NULLS ON (sqlcmd mặc định QUOTED_IDENTIFIER OFF).
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 IF DB_ID('QES') IS NULL CREATE DATABASE QES;
 GO
 USE QES;
@@ -38,11 +42,52 @@ CREATE TABLE dbo.station (
     station_name NVARCHAR(100) NOT NULL,
     description  NVARCHAR(255) NULL,
     isactive     BIT           NOT NULL CONSTRAINT DF_station_isactive DEFAULT 1,
-    station_cost DECIMAL(18,6) NULL,       -- giá công đoạn (VND / phút)
     create_at    DATETIME      NOT NULL CONSTRAINT DF_station_create_at DEFAULT GETUTCDATE(),
     update_at    DATETIME      NULL,
     CONSTRAINT UQ_station_station_code UNIQUE (station_code)
 );
+GO
+
+-- Giá công đoạn (VND / phút) của từng trạm, lưu cả lịch sử: mỗi lần đổi giá thêm 1 dòng, không sửa / xóa dòng.
+-- is_activate = 1: giá đang áp dụng (mỗi trạm tối đa 1 dòng, UQ_station_cost_history_active); đổi giá thì dòng cũ về 0.
+-- create_at: thời điểm bắt đầu áp dụng; giá áp dụng đến create_at của dòng kế tiếp cùng trạm.
+-- Trạm không có dòng is_activate = 1 → chưa có giá.
+IF OBJECT_ID('dbo.station_cost_history') IS NULL
+CREATE TABLE dbo.station_cost_history (
+    Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_station_cost_history PRIMARY KEY,
+    station_id   INT            NOT NULL,   -- Id của station (không FK)
+    station_cost DECIMAL(28,16) NOT NULL,   -- VND / phút, lưu đủ số lẻ (vd. 6598.57879924141)
+    is_activate  BIT            NOT NULL CONSTRAINT DF_station_cost_history_is_activate DEFAULT 1,
+    create_at    DATETIME       NOT NULL CONSTRAINT DF_station_cost_history_create_at DEFAULT GETUTCDATE(), -- bắt đầu áp dụng (UTC)
+    create_by    NVARCHAR(100)  NOT NULL CONSTRAINT DF_station_cost_history_create_by DEFAULT N'admin'      -- người đổi giá
+);
+GO
+-- Tra giá lúc tính (dòng mới nhất có create_at <= thời điểm tính) và trang Lịch sử giá.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_station_cost_history_station_create_at' AND object_id = OBJECT_ID('dbo.station_cost_history'))
+    CREATE INDEX IX_station_cost_history_station_create_at ON dbo.station_cost_history (station_id, create_at);
+GO
+-- Mỗi trạm tối đa 1 giá đang áp dụng: hai lần đổi giá cùng lúc thì một lần bị chặn.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UQ_station_cost_history_active' AND object_id = OBJECT_ID('dbo.station_cost_history'))
+    CREATE UNIQUE INDEX UQ_station_cost_history_active ON dbo.station_cost_history (station_id) WHERE is_activate = 1;
+GO
+
+-- Nâng cấp DB cũ: giá công đoạn chuyển từ cột station.station_cost sang station_cost_history rồi xóa cột cũ.
+-- Mỗi giá khác NULL thành dòng đầu tiên (đang áp dụng) của trạm. Không biết giá đã áp dụng từ lúc nào
+-- → lấy station.create_at (gần đúng). Một transaction: lỗi giữa chừng thì không chép, không xóa gì.
+-- Sau bước này bản code cũ (còn đọc station.station_cost) không chạy được nữa: dừng app trước, chép code mới sau.
+IF COL_LENGTH('dbo.station', 'station_cost') IS NOT NULL
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    EXEC (N'
+    INSERT INTO dbo.station_cost_history (station_id, station_cost, is_activate, create_at, create_by)
+    SELECT s.Id, s.station_cost, 1, s.create_at, N''admin''
+    FROM dbo.station s
+    WHERE s.station_cost IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM dbo.station_cost_history h WHERE h.station_id = s.Id);');
+    ALTER TABLE dbo.station DROP COLUMN station_cost;
+    COMMIT TRANSACTION;
+END
 GO
 
 IF OBJECT_ID('dbo.wo_config') IS NULL
@@ -136,38 +181,29 @@ IF EXISTS (SELECT 1 FROM sys.columns
     ALTER TABLE dbo.wo_config ALTER COLUMN time DECIMAL(10,4) NOT NULL;
 GO
 
--- Nâng cấp DB cũ: thêm station.station_cost (giá công đoạn, VND / phút) và điền giá ban đầu.
--- Chỉ điền giá đúng lần thêm cột → chạy lại script không ghi đè giá đã sửa trên app.
-IF COL_LENGTH('dbo.station', 'station_cost') IS NULL
+-- ============================================================
+-- Dữ liệu ban đầu: danh sách trạm sản xuất + giá công đoạn ban đầu (VND / phút, station_cost_history)
+-- station_code là duy nhất: chỉ thêm những mã chưa có, nên chạy lại script nhiều lần cũng không bị trùng.
+-- Giá ban đầu chỉ ghi cho trạm vừa thêm, hoặc cho mọi trạm khi bảng lịch sử giá còn trống
+-- (DB mới / DB cũ chưa từng có giá); không ghi đè giá đã đổi trên app.
+-- ============================================================
+-- Bước chuyển giá ở trên lỗi (SSMS chạy tiếp sau lỗi) → cột cũ còn, lịch sử giá còn trống: dừng, không ghi giá ban đầu
+-- (sẽ chặn mất giá thật khi chạy lại). Sửa lỗi rồi chạy lại cả script.
+IF COL_LENGTH('dbo.station', 'station_cost') IS NOT NULL
 BEGIN
-    ALTER TABLE dbo.station ADD station_cost DECIMAL(18,6) NULL;
-    EXEC (N'
-    UPDATE s SET station_cost = v.cost
-    FROM dbo.station s JOIN (VALUES
-        (N''Metal002'', 39079.01392), (N''Metal003'', 8192.604105), (N''Metal004'', 0),
-        (N''Metal005'', 6598.578799), (N''Metal006'', 27465.31847), (N''Metal007'', 9378.278994),
-        (N''Metal008'', 8356.529949), (N''Metal009'', 5982.42528),  (N''Metal010'', 30484.09768),
-        (N''Metal011'', 5281.079382), (N''Metal012'', 18200.98003), (N''Metal013'', 15587.11842),
-        (N''Metal014'', 7980.979364), (N''Metal015'', 4328.37653),  (N''Metal016'', 5950.464247),
-        (N''Metal017'', 22508.86219), (N''Metal018'', 5158.197146), (N''Metal019'', 0),
-        (N''Metal020'', 13487.86293), (N''Metal021'', NULL),        (N''Metal022'', 1887.286851),
-        (N''Metal023'', 8168.044527), (N''Metal024'', 9733.244332)
-    ) AS v (station_code, cost) ON v.station_code = s.station_code;');
+    RAISERROR(N'Chưa chuyển được giá từ station.station_cost sang station_cost_history (xem lỗi ở trên): bỏ qua dữ liệu ban đầu. Sửa lỗi rồi chạy lại script.', 16, 1);
+    RETURN;
 END
-GO
-
--- ============================================================
--- Dữ liệu ban đầu: danh sách trạm sản xuất
--- station_code là duy nhất: chỉ thêm những mã chưa có,
--- nên chạy lại script nhiều lần cũng không bị trùng.
--- ============================================================
-INSERT INTO dbo.station (station_code, station_name, station_cost)
-SELECT v.station_code, v.station_name, v.station_cost
-FROM (VALUES
+DECLARE @seed TABLE (
+    station_code NVARCHAR(50)  COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY,
+    station_name NVARCHAR(100) COLLATE DATABASE_DEFAULT NOT NULL,
+    station_cost DECIMAL(28,16) NULL
+);
+INSERT INTO @seed (station_code, station_name, station_cost) VALUES
     (N'Metal002', N'Laser Cutting',        39079.01392),
     (N'Metal003', N'Au-Debu',              8192.604105),
     (N'Metal004', N'MAN-Debu',             0),
-    (N'Metal005', N'PEM 1',                6598.578799),
+    (N'Metal005', N'PEM 1',                6598.57879924141),
     (N'Metal006', N'Robot Bending',        27465.31847),
     (N'Metal007', N'HG5020 Bending',       9378.278994),
     (N'Metal008', N'EG4010 Bending',       8356.529949),
@@ -186,7 +222,25 @@ FROM (VALUES
     (N'Metal021', N'Silvering',            NULL),        -- chưa có giá
     (N'Metal022', N'Silk Screen Printing', 1887.286851),
     (N'Metal023', N'Fiber Laser',          8168.044527),
-    (N'Metal024', N'CNC SLIM5N',           9733.244332)
-) AS v (station_code, station_name, station_cost)
-WHERE NOT EXISTS (SELECT 1 FROM dbo.station s WHERE s.station_code = v.station_code);
+    (N'Metal024', N'CNC SLIM5N',           9733.244332);
+
+-- Bảng lịch sử giá còn trống (trước khi thêm trạm) → DB mới hoặc DB cũ chưa từng có giá: ghi giá ban đầu cho mọi trạm.
+DECLARE @noCostYet BIT = CASE WHEN EXISTS (SELECT 1 FROM dbo.station_cost_history) THEN 0 ELSE 1 END;
+DECLARE @added TABLE (Id INT NOT NULL PRIMARY KEY);
+
+INSERT INTO dbo.station (station_code, station_name)
+OUTPUT inserted.Id INTO @added (Id)
+SELECT v.station_code, v.station_name
+FROM @seed v
+-- COLLATE DATABASE_DEFAULT: cột station_code có thể khác collation mặc định của DB (DB đổi collation sau khi tạo bảng).
+WHERE NOT EXISTS (SELECT 1 FROM dbo.station s WHERE s.station_code COLLATE DATABASE_DEFAULT = v.station_code);
+
+-- Áp dụng từ = station.create_at (trạm vừa thêm: lúc chạy script). is_activate, create_by lấy mặc định (1, 'admin').
+INSERT INTO dbo.station_cost_history (station_id, station_cost, create_at)
+SELECT s.Id, v.station_cost, s.create_at
+FROM dbo.station s
+JOIN @seed v ON v.station_code = s.station_code COLLATE DATABASE_DEFAULT
+WHERE v.station_cost IS NOT NULL
+  AND (@noCostYet = 1 OR s.Id IN (SELECT Id FROM @added))
+  AND NOT EXISTS (SELECT 1 FROM dbo.station_cost_history h WHERE h.station_id = s.Id);
 GO

@@ -11,17 +11,18 @@ Dữ liệu quản lý (chi tiết bảng xem [`DATABASE.md`](./DATABASE.md)):
 | Products | `item` | Sản phẩm / chi tiết (mã hàng, số bản vẽ) |
 | Products → chi tiết | `material_item` | Vật tư cấu thành item (BOM) |
 | Products → chi tiết | `wo_config` | Thời gian gia công (phút) của item tại từng trạm |
-| Stations | `station` | Danh mục trạm sản xuất |
+| Stations | `station`, `station_cost_history` | Danh mục trạm sản xuất, giá công đoạn hiện hành |
+| Stations → Lịch sử giá (modal) | `station_cost_history`, `station` | Các lần đổi giá công đoạn và thời gian áp dụng |
 | Upload File | `item`, `wo_config`, `material_item` | Import file capacity và file BOM |
 | BOM | `material_item`, `item` | Chi tiết BOM: vật tư kèm ItemNo / DWGNo, chọn dòng + nút Tính |
-| BOM → Kết quả tính | `results_cost`, `wo_config`, `station` | Chi phí của từng item vừa tính + thời gian tại từng trạm |
+| BOM → Kết quả tính | `results_cost`, `wo_config`, `station`, `station_cost_history` | Chi phí của từng item vừa tính + thời gian tại từng trạm + giá công đoạn lúc tính |
 | Lịch sử tính | `results_cost`, `item` | Tra cứu các item đã tính, mở lại bảng kết quả |
 | Price Product | store `getPriceProduct` | Tra cứu bảng giá vật tư (chỉ xem, gọi thẳng store) |
 
 Phạm vi phiên bản hiện tại:
 
 - Products: sửa / xóa item, thêm / sửa / xóa công đoạn và vật tư qua giao diện web; item mới được tạo bằng import capacity.
-- Stations: chỉ sửa giá công đoạn (danh mục trạm do script tạo sẵn).
+- Stations: thêm công đoạn, sửa giá (chỉ giá — mã và tên không sửa được), tạm dừng / kích hoạt lại; không xóa. Mỗi lần đổi giá được lưu lại: xem lịch sử thay đổi giá cùng thời gian áp dụng (5.4).
 - Import CSV có bước **xem trước** (preview) trước khi ghi.
 - Danh sách có phân trang, tìm kiếm, sắp xếp.
 - Trang **BOM**: chọn dòng + nút **Tính** lưu kết quả vào `results_cost` và mở trang kết quả; công thức Đơn giá / Phân loại bổ sung sau (xem 5.6, 5.7).
@@ -73,7 +74,7 @@ Trình duyệt (HTML form, link, jQuery)
 └──────────────────────────┘
 ```
 
-- **Mỗi màn hình có 1 controller + 1 service** (vd. `ItemsController` → `ItemService`). Hàm dùng chung để `public` trong service của màn hình sở hữu nó, service khác inject và gọi sang: `BomService` gọi `PriceProductService.GetAllAsync` (bảng giá) và `SystemConfigService.LoadAsync` (cấu hình giá). Service là class cụ thể (không interface), đăng ký `AddScoped<XxxService>()`.
+- **Mỗi màn hình có 1 controller + 1 service** (vd. `ItemsController` → `ItemService`). Hàm dùng chung để `public` trong service của màn hình sở hữu nó, service khác inject và gọi sang: `BomService` gọi `PriceProductService.GetAllAsync` (bảng giá), `SystemConfigService.LoadAsync` (cấu hình giá) và `StationService.LoadCostsAsync` (giá công đoạn hiện hành + lịch sử giá). Service là class cụ thể (không interface), đăng ký `AddScoped<XxxService>()`.
 - **Controller** không dùng `AppDbContext` trực tiếp, chỉ gọi Service. Mọi controller kế thừa `AppController` (`Success()` / `Error()` / `Info()` ghi thông báo vào `TempData`; `LocalOrNull()` chỉ nhận `returnUrl` nội bộ).
 - **Model** (`Models/`): một model dùng chung cho view và service — form bind thẳng vào model, service nhận / trả model đó, không có lớp DTO riêng. **Entity** (`Models/Entities.cs`) chỉ dùng trong service, không đưa ra view.
 - Service báo lỗi nghiệp vụ bằng exception (`NotFoundException`, `ConflictException`, `BadRequestException`); controller bắt và chuyển thành lỗi trên form hoặc thông báo (xem mục 7).
@@ -90,7 +91,7 @@ QES/
 │   ├── ImportController.cs           # Upload File (capacity, BOM), file mẫu
 │   ├── ItemsController.cs            # Products + công đoạn + vật tư của item
 │   ├── PriceProductsController.cs    # Tra cứu bảng giá (store getPriceProduct)
-│   ├── StationsController.cs         # Danh sách công đoạn + sửa giá
+│   ├── StationsController.cs         # Danh sách công đoạn: thêm, sửa giá, tạm dừng, lịch sử giá (modal)
 │   ├── SystemConfigController.cs     # Cấu hình giá
 │   └── HomeController.cs             # Trang lỗi (cả 404), đổi ngôn ngữ (5.11)
 ├── Services/                         # 1 service / màn hình, class cụ thể (không interface)
@@ -99,10 +100,10 @@ QES/
 │   ├── ImportService.cs              # Đọc CSV / XLSX, file tạm, file mẫu, import capacity + BOM
 │   ├── ItemService.cs                # item + wo_config + material_item
 │   ├── PriceProductService.cs        # public GetAllAsync — BomService gọi sang
-│   ├── StationService.cs
+│   ├── StationService.cs             # public LoadCostsAsync — BomService gọi sang
 │   └── SystemConfigService.cs        # public LoadAsync — BomService gọi sang
 ├── Models/
-│   ├── Entities.cs                   # Entity EF: Item, MaterialItem, Station, WoConfig, ResultCost, SystemConfig
+│   ├── Entities.cs                   # Entity EF: Item, MaterialItem, Station, StationCostHistory, WoConfig, ResultCost, SystemConfig
 │   ├── Common.cs                     # QueryParams, PagedResult, ListState, ErrorViewModel, exception nghiệp vụ, CurrentUser (tạm "admin")
 │   └── BomModels.cs, HistoryModels.cs, ImportModels.cs, ItemModels.cs,
 │       PriceProductModels.cs, StationModels.cs, SystemConfigModels.cs   # model của từng màn hình
@@ -114,7 +115,7 @@ QES/
 │   ├── Import/       Index, Preview
 │   ├── Items/        Index, Details, Edit
 │   ├── PriceProducts/ Index
-│   ├── Stations/     Index
+│   ├── Stations/     Index (kèm modal Thêm, Sửa giá, Lịch sử giá)
 │   └── SystemConfig/ Index
 ├── Helpers/
 │   ├── ViewHelpers.cs                # Fmt (giờ Việt Nam, định dạng số), SortHeader, ActiveIf
@@ -208,11 +209,40 @@ Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa cô
 
 ### 5.4. Stations — `/Stations`
 
-Menu "Danh sách công đoạn". Danh mục trạm do `database/QES_create_tables.sql` tạo sẵn; trên giao diện **chỉ sửa giá**, không thêm / sửa thông tin / bật-tắt / xóa trạm.
+Menu "Danh sách công đoạn". 23 trạm ban đầu do `database/QES_create_tables.sql` tạo sẵn; trên giao diện được thêm, **sửa giá**, tạm dừng / kích hoạt lại, xem lịch sử giá. **Mã và tên công đoạn không sửa được** sau khi thêm. **Không xóa** trạm (dùng Tạm dừng).
 
-- **Danh sách**: Station Code, Station Name, Giá công đoạn (VND/phút), Trạng thái (badge Hoạt động / Ngưng), Ngày tạo (giờ Việt Nam), cột **Thao tác** có nút **Sửa**. Sắp xếp theo Mã, Tên, Giá công đoạn, Ngày tạo. Mặc định **25 dòng / trang**. URL vẫn nhận `search` (mã / tên / mô tả) và `isActive` (`true` / `false`) dù trang không có ô nhập.
-- **Sửa giá công đoạn** (`POST /Stations/EditCost`, form: `id`, `stationCost`, `returnUrl`): nút Sửa mở modal hiện trạm (chỉ đọc) và ô giá (số 0 – 999,999,999,999; để trống → NULL = chưa có giá). Chỉ đổi `station_cost`, sau đó quay lại đúng URL danh sách đang xem (sắp xếp, trang); `returnUrl` không phải URL nội bộ → về `/Stations`. Giá mới áp dụng cho các lần Tính sau; kết quả đã lưu trong `results_cost` không đổi.
-- Muốn thêm trạm / đổi tên / ngưng trạm: sửa trực tiếp trong DB (hoặc thêm vào script `QES_create_tables.sql`).
+**Giá công đoạn lưu ở bảng `station_cost_history`** (DATABASE.md 3.4), bảng `station` không còn cột giá: mỗi lần đổi giá thêm 1 dòng; dòng `is_activate = 1` là **giá hiện hành**, dòng cũ tự về `is_activate = 0`. Mọi chỗ đọc giá đều qua bảng này.
+
+- **Danh sách**: Station Code, Station Name, Giá công đoạn (VND/phút, giá hiện hành), **Áp dụng từ** (thời điểm giá hiện hành bắt đầu áp dụng, giờ Việt Nam; trống nếu chưa có giá), Trạng thái (badge Hoạt động / Ngưng; dòng đang tạm dừng chữ mờ), Ngày tạo (giờ Việt Nam), cột **Thao tác** là nút **⋯**. Sắp xếp theo Mã, Tên, Giá công đoạn, Áp dụng từ, Ngày tạo. Mặc định **25 dòng / trang**. URL vẫn nhận `search` (mã / tên / mô tả) và `isActive` (`true` / `false`) dù trang không có ô nhập. Đầu trang có 2 nút: **Lịch sử giá** (mọi trạm, xem dưới) và **Thêm công đoạn**.
+- **Thêm công đoạn** (nút trên đầu trang → modal; `POST /Stations/Create`, form: `StationCode`, `StationName`, `StationCost`, `returnUrl`): Mã (bắt buộc, ≤ 50, không trùng — không phân biệt hoa / thường), Tên (bắt buộc, ≤ 100), Giá (để trống → chưa có giá, không ghi lịch sử; có giá → dòng lịch sử đầu tiên, áp dụng từ lúc thêm, cùng transaction với việc thêm trạm). Dưới form ghi rõ mã và tên không sửa được sau khi thêm. Công đoạn mới ở trạng thái **Hoạt động**, nên từ đó file capacity **phải có cột** theo mã này (6.3) và trang Kết quả tính / Excel có thêm 1 cột trạm (5.7).
+- **Menu ⋯** của mỗi dòng:
+  - **Sửa giá** (`POST /Stations/EditCost`, form: `Id`, `StationCost`, `returnUrl`): **chỉ đổi giá**. Modal hiện Mã và Tên (chỉ đọc, không gửi lên server — gửi kèm cũng bị bỏ qua), **Giá hiện hành** ("6,598.58 — áp dụng từ dd/MM/yyyy HH:mm" hoặc "Chưa có giá") và ô **Giá mới** điền sẵn giá hiện hành đủ số lẻ (bắt buộc khi trạm đã có giá). Lưu:
+    - Giá **khác** giá hiện hành → trong **một transaction**: dòng hiện hành về `is_activate = 0`, rồi thêm dòng mới `is_activate = 1`, `create_at` = lúc lưu, `create_by` = người sửa. Thông báo "Đã đổi giá công đoạn 'X', áp dụng từ dd/MM/yyyy HH:mm."
+    - Giá **không đổi** (so theo giá trị: `1.5` = `1.50`) → không thêm dòng, thông báo "Giá công đoạn 'X' không thay đổi."
+    - Trạm **đã có giá** mà ô giá trống → báo lỗi "Công đoạn 'X' đã có giá: không thể để trống giá.", chỉ đổi sang giá khác (kể cả 0). Trạm chưa có giá + ô trống → không đổi gì.
+    - Hai lần đổi giá cùng trạm cùng lúc → unique index lọc (DATABASE.md 3.4) chặn lần sau, báo "Giá công đoạn 'X' vừa được cập nhật ở nơi khác. Vui lòng tải lại trang rồi thử lại.", không ghi gì. Không bao giờ có 2 giá hiện hành.
+    - Giá mới áp dụng cho các lần Tính sau; kết quả đã lưu trong `results_cost` không đổi, trang kết quả vẫn hiện giá lúc tính (5.7).
+  - **Lịch sử giá**: mở modal Lịch sử giá, chọn sẵn trạm này (xem dưới).
+  - **Tạm dừng** / **Kích hoạt lại** (`POST /Stations/SetActive`, form: `id`, `active` = `false` \| `true`, `returnUrl`), có hộp xác nhận: đổi `isactive` = 0 / 1. Trạm tạm dừng: không thêm công đoạn mới vào item (5.3), file capacity không bắt buộc cột của trạm và báo lỗi nếu ô > 0 (6.3); công đoạn sẵn có của item ở trạm vẫn giữ và vẫn được tính giá. Không ảnh hưởng lịch sử giá.
+- Giá: số 0 – 999,999,999,999, tối đa 16 chữ số thập phân (`station_cost_history.station_cost` DECIMAL(28,16)). **Lưu và tính đúng từng số lẻ** (vd. `6598.57879924141`), không làm tròn; chỉ phần **hiển thị** làm tròn 2 số lẻ (`6,598.58`) — rê chuột vào ô giá để xem giá đầy đủ, modal Sửa giá điền sẵn giá đầy đủ.
+- Sau khi lưu (thành công hay báo lỗi) → quay lại đúng URL danh sách đang xem (sắp xếp, trang); `returnUrl` không phải URL nội bộ → về `/Stations`. Lỗi (trùng mã, thiếu tên, giá sai...) gộp thành một thông báo đỏ ở đầu trang; dữ liệu vừa nhập không được giữ lại.
+
+**Lịch sử giá** (modal trên trang Stations, không có trang riêng) — xem các lần đổi giá của một công đoạn kèm thời gian áp dụng; chỉ xem, không sửa / xóa dòng lịch sử. Mỗi năm chỉ đổi giá 1–2 lần nên trang Stations tải sẵn lịch sử của mọi trạm, không lọc / sắp xếp / phân trang.
+
+- Mở từ nút **Lịch sử giá** trên đầu trang (giữ công đoạn đang chọn, lần đầu là công đoạn đầu tiên theo mã) hoặc mục **Lịch sử giá** trong menu ⋯ (chọn sẵn công đoạn của dòng).
+- Chỉ có ô chọn **Công đoạn** (mọi trạm theo mã, kể cả đang ngưng — ghi "(Ngưng)"); đổi là hiện bảng của trạm đó ngay.
+- Bảng: **mới nhất trên cùng** (theo thứ tự thêm). Trạm chưa có lần đặt giá nào → "Chưa có lịch sử giá.".
+
+| Cột | Dữ liệu |
+|---|---|
+| Giá công đoạn (VND/phút) | `station_cost` (2 số lẻ, rê chuột xem đủ) |
+| Chênh lệch | So với giá liền trước của trạm, kèm %: "+1,234.57 (+5.25%)" — tăng chữ đỏ, giảm chữ xanh; giá trước = 0 → không có %; giá đầu tiên → trống |
+| Áp dụng từ | `create_at` (giờ Việt Nam, `dd/MM/yyyy HH:mm`) |
+| Áp dụng đến | `create_at` của dòng kế tiếp cùng trạm; dòng `is_activate = 1` → badge **Đang áp dụng** (cả dòng tô xanh) |
+| Người sửa | `create_by` (tạm thời luôn `admin`) |
+
+- **Thời gian áp dụng**: giá của một dòng được dùng cho các lần Tính trong khoảng [Áp dụng từ, Áp dụng đến). Giá có hiệu lực **ngay khi lưu**; chưa hỗ trợ đặt giá áp dụng từ một ngày trong tương lai (xem 11).
+- Giá chuyển từ cột cũ `station.station_cost` khi nâng cấp DB và giá ban đầu do script ghi: Áp dụng từ = **ngày tạo trạm** (`station.create_at`, gần đúng, DATABASE.md 3.4).
 
 ### 5.5. Upload File — `/Import`
 
@@ -261,7 +291,7 @@ Luồng 2 bước:
 
 ### 5.6. BOM — `/Bom`
 
-Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này. **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.5). Xem lại kết quả ở **Lịch sử tính** (5.9).
+Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này. **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.6). Xem lại kết quả ở **Lịch sử tính** (5.9).
 
 | Cột | Dữ liệu | Ghi chú |
 |---|---|---|
@@ -305,7 +335,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
   - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó trống → item không được lưu, các item khác vẫn tính; thông báo liệt kê item và lý do.
   - Không gọi được store (lỗi kết nối, store không tồn tại) → báo lỗi, **không ghi gì**.
 - **Chi phí nhân công** (`labor_cost`) = tổng thời gian công đoạn của item (Σ `wo_config.time`, phút — bằng cột Total trên trang kết quả) × **giá nhân công** (VND/phút, `system_config.labor_rate` có hiệu lực lúc bấm Tính — ban đầu 1,916, sửa ở trang Cấu hình 5.10), làm tròn đến hàng đơn vị. Item chưa có thời gian công đoạn → để trống kèm cảnh báo.
-- **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × `station.station_cost` (VND / phút), làm tròn tổng đến hàng đơn vị. Trạm có `time > 0` mà chưa có giá (`station_cost` NULL, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
+- **Chi phí công đoạn** (`process_cost`) = Σ trên các trạm của item: `wo_config.time` (phút) × **giá công đoạn hiện hành** của trạm (dòng `station_cost_history` có `is_activate = 1`, VND / phút, đủ số lẻ), làm tròn tổng đến hàng đơn vị. Trạm có `time > 0` mà chưa có giá (không có dòng `is_activate = 1`, vd. Metal021) → để trống kèm cảnh báo liệt kê trạm. Giá 0 vẫn tính (= 0). Item chưa có thời gian công đoạn → nhân công và công đoạn đều để trống.
 - **Quy tắc làm tròn** 3 chi phí trên: làm tròn **tổng** đến hàng đơn vị VND như `ROUND(x, 0)` của Excel, `.5` làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921). Làm tròn trước khi lưu `results_cost` (hàm `BomService.RoundVnd`).
 - Thành công → thông báo "Đã tính và lưu N item." (có item không lưu được thì thêm "Chưa lưu (thiếu chi phí, vẫn ở trang BOM): …") và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` của các item đã lưu (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
 - Hai lần Tính cùng lúc cho cùng item (vi phạm UNIQUE) → rollback, báo "Item vừa được tính ở thao tác khác...".
@@ -326,9 +356,11 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 
 **Cấu hình lúc tính:** giá nhân công ("Đơn giá …/phút"), tỉ giá và "+…%" trên trang kết quả / Excel là giá trị `system_config` có hiệu lực tại `results_cost.create_at` của từng item (5.10), nên đổi cấu hình sau đó không làm đổi báo giá cũ. Xem cùng lúc các item tính trước / sau một lần đổi cấu hình → ô header ghi các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "1 USD = 26,266 / 26,500 VND", "+5% / +6%"), rê chuột thấy ghi chú; giá từng dòng vẫn tính theo cấu hình riêng của item.
 
-> 3 chi phí là số **đã lưu lúc tính** (cố định), còn thời gian từng trạm (`wo_config`) và `station_cost` trên header là dữ liệu **hiện tại**. Import lại năng lực / đổi giá trạm sau khi tính → cột Metal / Total có thể không còn khớp với chi phí đã lưu. Muốn cố định hẳn: thêm bảng chi tiết lưu thời gian và giá trạm lúc tính (xem 11). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
+**Giá công đoạn lúc tính:** giá trên header mỗi cột Metal (web và Excel) là giá có hiệu lực tại `results_cost.create_at`: dòng `station_cost_history` mới nhất của trạm có `create_at` ≤ thời điểm tính, kể cả dòng đã về `is_activate = 0` (xem Lịch sử giá, 5.4). Trạm chưa có giá lúc tính (giá đầu tiên đặt sau đó, hoặc chưa từng có giá) → trống, khớp với chi phí công đoạn để trống lúc tính. Xem cùng lúc các item tính trước / sau một lần đổi giá → ô ghi các giá theo thứ tự thời điểm tính, ngăn bằng " / " (như cấu hình ở trên).
 
-Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (giá nhân công lúc tính, xem trên); `station_cost` (2 số lẻ, trống nếu chưa có giá) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
+> 3 chi phí là số **đã lưu lúc tính** (cố định), giá trạm trên header là **giá lúc tính** (xem trên), còn thời gian từng trạm (`wo_config`) là dữ liệu **hiện tại**. Import lại năng lực sau khi tính → cột Metal / Total có thể không còn khớp với chi phí đã lưu. Muốn cố định hẳn: thêm bảng chi tiết lưu thời gian lúc tính (xem 11). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
+
+Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (giá nhân công lúc tính, xem trên); giá công đoạn lúc tính (2 số lẻ, trống nếu chưa có giá, xem trên) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
 
 | Cột | Dữ liệu |
 |---|---|
@@ -407,7 +439,8 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 | `material_item` | Item phải tồn tại; `material_no` bắt buộc, ≤ 50 ký tự; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` để trống được, hoặc là số ≥ 0, tối đa 6 chữ số thập phân, ≤ 999999999999.999999 |
 | `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); `create_by` = người tính (tạm thời `admin`) |
 | `system_config` | Chỉ ghi qua trang Cấu hình (5.10): thêm dòng, không sửa / xóa; `labor_rate`, `usd_rate` > 0; `usd_markup` 0 – 100 (%); giá trị làm tròn 6 chữ số thập phân |
-| `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
+| `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**, không đổi sau khi tạo; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
+| `station_cost_history` | Chỉ ghi qua trang Stations (Thêm có giá, Sửa đổi giá — 5.4); trạm phải tồn tại; `station_cost` bắt buộc, 0 – 999999999999, tối đa 16 chữ số thập phân (lưu đủ, không làm tròn); mỗi trạm **tối đa 1 dòng `is_activate = 1`**; không sửa giá trị / thời điểm, không xóa — chỉ đổi `is_activate` 1 → 0 khi có giá mới; `create_by` = người sửa (tạm thời `admin`) |
 | `wo_config` | Item và station phải tồn tại; `time` > 0 và ≤ 999999.9999 (phút, tối đa 4 chữ số thập phân); cặp (`item_id`, `station_id`) **duy nhất**; không thêm công đoạn mới vào trạm đang ngưng. Công đoạn sẵn có ở trạm đang ngưng vẫn sửa Time / xóa được và vẫn tính vào Số trạm / Tổng thời gian |
 
 - Database **không có FOREIGN KEY**; các ràng buộc tham chiếu ở trên do Service kiểm tra.
@@ -424,6 +457,8 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 |---|---|
 | `item` | Xóa luôn các `material_item` của item (cùng transaction). Còn `wo_config` → báo lỗi, không xóa |
 | `material_item`, `wo_config` | Xóa trực tiếp |
+| `station` | Không xóa trên giao diện; dùng Tạm dừng (`isactive` = 0) |
+| `station_cost_history` | Không xóa (giữ toàn bộ lịch sử giá) |
 
 ### 6.3. Import file capacity → `item`, `wo_config`
 
@@ -493,7 +528,9 @@ Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang B
 | GET | `/Items/Details/{id}` | Chi tiết item |
 | POST | `/Items/AddWoConfig`, `/Items/EditWoConfig`, `/Items/DeleteWoConfig/{id}` | Công đoạn của item (xóa: `id` trên URL, `itemId` trong form) |
 | POST | `/Items/AddMaterial`, `/Items/EditMaterial`, `/Items/DeleteMaterial/{id}` | Vật tư của item (xóa: `id` trên URL, `itemId` trong form) |
-| POST | `/Stations/EditCost` | Sửa giá công đoạn (form: `id`, `stationCost`, `returnUrl`) |
+| POST | `/Stations/Create` | Thêm công đoạn (form: `StationCode`, `StationName`, `StationCost`, `returnUrl`) |
+| POST | `/Stations/EditCost` | Sửa giá công đoạn (chỉ giá; mã, tên giữ nguyên), giá đổi → thêm 1 dòng lịch sử giá (form: `Id`, `StationCost`, `returnUrl`) |
+| POST | `/Stations/SetActive` | Tạm dừng / kích hoạt lại (form: `id`, `active`, `returnUrl`) |
 | GET | `/Import?type=capacity\|bom` | Trang Upload File, mở sẵn tab theo `type` (mặc định capacity) |
 | GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu); thêm `&format=csv` → bản `.csv` |
 | POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước |
@@ -509,16 +546,16 @@ Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang B
 | POST | `/Home/SetLanguage` | Đổi ngôn ngữ (form: `code` = `vi` \| `ja`, `returnUrl`): ghi cookie rồi quay lại trang đang xem (5.11) |
 | GET | `/Home/Error?code=` | Trang lỗi (cả 404) |
 
-`EditCost` của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
+Các action POST của Stations, Delete của Items và Calculate của BOM nhận thêm `returnUrl` (xem 5.3, 5.4, 5.6).
 
 ### 7.2. Form & xử lý
 
 - Mọi thao tác thay đổi dữ liệu dùng **POST** + `[ValidateAntiForgeryToken]` (tag helper `<form>` tự thêm token). POST thiếu token → 400.
 - **Post / Redirect / Get**: lưu thành công → redirect + `TempData["Success"]`, tránh gửi lại form khi F5.
 - Lỗi validation hoặc lỗi nghiệp vụ trên form Sửa item (trùng mã...) → `ModelState.AddModelError` và trả lại View cùng dữ liệu đã nhập.
-- Lỗi khi xóa / sửa giá công đoạn / thao tác nhanh trên trang chi tiết / chọn file import / bấm Tính → `TempData["Error"]` rồi redirect.
+- Lỗi khi xóa / thêm, sửa giá, tạm dừng công đoạn (modal trên Stations) / thao tác nhanh trên trang chi tiết / chọn file import / bấm Tính → `TempData["Error"]` rồi redirect.
 - `returnUrl` chỉ được dùng khi là URL nội bộ (`Url.IsLocalUrl`), ngược lại về trang danh sách.
-- `NotFoundException` khi mở trang (GET Details / Edit) hoặc khi lưu form Sửa → trang 404. Với Xóa, Sửa giá công đoạn và các thao tác trên trang chi tiết item: bản ghi không còn → `TempData["Error"]` rồi redirect (item không còn → về danh sách Products).
+- `NotFoundException` khi mở trang (GET Details / Edit) hoặc khi lưu form Sửa → trang 404. Với Xóa, các thao tác trên Stations và trên trang chi tiết item: bản ghi không còn → `TempData["Error"]` rồi redirect (item không còn → về danh sách Products).
 - Lỗi không lường trước → `/Home/Error` (môi trường Production), trang lỗi chi tiết (Development).
 
 ### 7.3. Phân trang, tìm kiếm, sắp xếp
@@ -527,7 +564,7 @@ Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang B
 - `sortDir` = `desc` → giảm dần, giá trị khác → tăng dần. Không có hoặc sai `sortBy` → sắp theo Id tăng dần (thứ tự tạo).
 - Bấm tiêu đề cột: lần đầu tăng dần, bấm lại cột đang tăng dần → giảm dần; luôn về trang 1. Cột sắp xếp được:
   - Products: Item No, Dwg No, Số trạm, Tổng thời gian, Số vật tư.
-  - Stations: Station Code, Station Name, Giá công đoạn, Ngày tạo.
+  - Stations: Station Code, Station Name, Giá công đoạn, Áp dụng từ, Ngày tạo.
   - BOM: ItemNo, DWGNo, Material Item, Khối lượng phôi, BOM (ô trống đứng đầu khi tăng dần). Giá trị trùng nhau → sắp tiếp theo item rồi vật tư (thứ tự thêm) để phân trang ổn định.
 - Form tìm kiếm / lọc dùng `GET` để URL giữ nguyên bộ lọc (có thể bookmark / F5); gửi form về trang 1, giữ sắp xếp và `pageSize`.
 - Link phân trang và tiêu đề cột giữ lại các tham số đang dùng.
@@ -586,10 +623,11 @@ app.Run();
 
 ## 9. Database
 
-- **Migration duy nhất**: [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) — tạo bảng, ràng buộc và dữ liệu ban đầu (23 trạm kèm giá, 3 giá trị cấu hình). Viết kiểu `IF NOT EXISTS` nên **chạy lại nhiều lần an toàn**, dùng cho cả DB mới lẫn DB đang chạy.
+- **Migration duy nhất**: [`database/QES_create_tables.sql`](../database/QES_create_tables.sql) — tạo bảng, ràng buộc và dữ liệu ban đầu (23 trạm, giá ban đầu của trạm trong `station_cost_history`, 3 giá trị cấu hình). Viết kiểu `IF NOT EXISTS` nên **chạy lại nhiều lần an toàn**, dùng cho cả DB mới lẫn DB đang chạy.
 - **Không dùng EF Core Migrations** (không có thư mục `Migrations`, không cài `dotnet-ef`); app **không** tự tạo / sửa bảng lúc khởi động.
 - **Đổi cấu trúc bảng**: ghi thêm vào cuối script (vẫn kiểu `IF NOT EXISTS` / `IF COL_LENGTH(...) IS NULL`), sửa entity trong `Models/Entities.cs` và `Data/AppDbContext.cs` cho khớp, rồi chạy script trên DB **trước** khi chép code mới.
 - **Chạy script trước khi deploy bản có trang Cấu hình**: trang kết quả, Xuất Excel, nút Tính và trang Cấu hình đều đọc bảng `system_config` (thiếu bảng → lỗi; thiếu key → báo "Chưa có cấu hình …").
+- **Chạy script khi deploy bản có Lịch sử giá**: script chép giá từ cột cũ `station.station_cost` sang `station_cost_history` rồi **xóa cột cũ**, nên bản code cũ (còn đọc `station.station_cost`) lỗi ngay sau khi chạy script. Thứ tự: dừng app → backup DB → chạy script → chép code mới → bật lại app.
 - Store `dbo.getPriceProduct` (đọc bảng giá P2P) nằm ngoài script, app chỉ gọi `EXEC dbo.getPriceProduct`.
 
 ## 10. Chạy & triển khai
@@ -613,8 +651,9 @@ Triển khai IIS:
 
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
 - Công thức cột Phân loại trên trang kết quả tính BOM.
-- Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng). Khi có: thay hằng số `CurrentUser.Name` (`Models/Common.cs`) bằng người đăng nhập để `results_cost.create_by`, `system_config.create_by` lấy đúng người.
-- Cố định hẳn bảng kết quả trong Lịch sử: thêm bảng chi tiết (vd. `results_cost_station`: item, trạm, thời gian, giá trạm lúc tính) để cột Metal / Total không đổi khi import lại năng lực hoặc đổi giá trạm.
+- Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng). Khi có: thay hằng số `CurrentUser.Name` (`Models/Common.cs`) bằng người đăng nhập để `results_cost.create_by`, `system_config.create_by`, `station_cost_history.create_by` lấy đúng người.
+- Cố định hẳn bảng kết quả trong Lịch sử: giá trạm đã hiện theo lúc tính (`station_cost_history`); còn thời gian công đoạn — thêm bảng chi tiết (vd. `results_cost_station`: item, trạm, thời gian lúc tính) để cột Metal / Total không đổi khi import lại năng lực.
+- Đặt giá công đoạn áp dụng từ một ngày trong tương lai (hiện giá mới áp dụng ngay khi lưu): cần thêm cột ngày áp dụng, và "giá hiện hành" không còn đơn giản là dòng `is_activate = 1`.
 - Khi cần nhiều trạng thái cho kết quả (đang duyệt / đã báo giá...): thêm cột `status` vào `results_cost` (hoặc bảng báo giá), không đặt cờ vào `item`.
 - Tìm kiếm `LIKE '%x%'` ở BOM / Lịch sử không dùng được index; dữ liệu rất lớn mà chậm thì chuyển sang tìm theo tiền tố hoặc Full-Text Search.
 - Lưu thêm `qty`, `material_name`, `material_information` từ file BOM (cột Material Name trên trang BOM hiện lấy từ store giá, xem 5.6).

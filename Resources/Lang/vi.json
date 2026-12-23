@@ -81,7 +81,8 @@
     "Range": "{0} phải từ {1} đến {2}.",
     "InvalidValueFor": "Giá trị '{0}' không hợp lệ cho {1}.",
     "InvalidValue": "Giá trị '{0}' không hợp lệ.",
-    "SelectStation": "Vui lòng chọn trạm."
+    "SelectStation": "Vui lòng chọn trạm.",
+    "MaxDecimals": "{0} tối đa {1} chữ số thập phân."
   },
   "Error": {
     "Title": "Lỗi",
@@ -131,6 +132,7 @@
     "Title": "Kết quả tính",
     "NoResults": "Không có kết quả tính cho các item đã chọn.",
     "MixedConfig": "Các item được tính với cấu hình khác nhau; mỗi dòng dùng cấu hình lúc tính.",
+    "MixedStationCost": "Các item được tính với giá công đoạn khác nhau ({0}); mỗi dòng dùng giá lúc tính.",
     "Heading": "BẢNG TÍNH GIÁ THÀNH SẢN PHẨM TẤM KIM LOẠI",
     "PriceTab": "Bảng tính giá",
     "SalesTab": "Giá bán kinh doanh",
@@ -323,7 +325,34 @@
     "Empty": "Không có trạm nào.",
     "CostPlaceholder": "Để trống nếu chưa có giá",
     "NotFoundById": "Station với id = {0} không tồn tại.",
+    "Add": "Thêm công đoạn",
+    "AddHint": "Mã và tên công đoạn không sửa được sau khi thêm. Công đoạn mới ở trạng thái Hoạt động: file capacity phải có cột theo mã này.",
+    "Pause": "Tạm dừng",
+    "Resume": "Kích hoạt lại",
+    "ConfirmPause": "Tạm dừng công đoạn '{0}'?\nItem không thêm mới được công đoạn này; file capacity không bắt buộc cột này.",
+    "ConfirmResume": "Kích hoạt lại công đoạn '{0}'?\nFile capacity sẽ bắt buộc có cột này.",
+    "Created": "Đã thêm công đoạn '{0}'.",
+    "Paused": "Đã tạm dừng công đoạn '{0}'.",
+    "Resumed": "Đã kích hoạt lại công đoạn '{0}'.",
+    "CodeExists": "Mã công đoạn '{0}' đã tồn tại.",
+    "Label": "Công đoạn",
+    "PriceHistory": "Lịch sử giá",
+    "PriceHistoryTitle": "Lịch sử giá công đoạn",
+    "EditCost": "Sửa giá",
     "EditCostTitle": "Sửa giá công đoạn",
-    "CostUpdated": "Đã cập nhật giá công đoạn '{0}'."
+    "CurrentCost": "Giá hiện hành",
+    "NewCost": "Giá mới (VND/phút)",
+    "AppliedSince": "{0} — áp dụng từ {1}",
+    "NoCostYet": "Chưa có giá",
+    "CostFrom": "Áp dụng từ",
+    "CostTo": "Áp dụng đến",
+    "CostDiff": "Chênh lệch",
+    "Current": "Đang áp dụng",
+    "ChangedBy": "Người sửa",
+    "HistoryEmpty": "Chưa có lịch sử giá.",
+    "CostChanged": "Đã đổi giá công đoạn '{0}', áp dụng từ {1}.",
+    "CostUnchanged": "Giá công đoạn '{0}' không thay đổi.",
+    "CostRequired": "Công đoạn '{0}' đã có giá: không thể để trống giá.",
+    "CostConflict": "Giá công đoạn '{0}' vừa được cập nhật ở nơi khác. Vui lòng tải lại trang rồi thử lại."
   }
 }

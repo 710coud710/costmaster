@@ -28,14 +28,35 @@ public class MaterialItem : BaseEntity
     public decimal? Bom { get; set; }
 }
 
+/// Trạm / công đoạn. Giá công đoạn không nằm ở đây mà ở <see cref="StationCostHistory"/>.
 public class Station : BaseEntity
 {
     public string StationCode { get; set; } = null!;
     public string StationName { get; set; } = null!;
     public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
-    /// Giá công đoạn (VND / phút) — station_cost. NULL = chưa có giá.
-    public decimal? StationCost { get; set; }
+}
+
+///
+/// Một lần đặt giá công đoạn (bảng station_cost_history). Không sửa giá trị / xóa dòng: đổi giá = thêm dòng mới
+/// (IsActivate = true) và đưa dòng đang áp dụng về false, nên không có update_at (CreateAt do service gán).
+///
+public class StationCostHistory
+{
+    /// Unique index lọc (station_id) WHERE is_activate = 1: hai lần đổi giá cùng lúc cho một trạm thì một lần bị chặn.
+    public const string ActiveIndexName = "UQ_station_cost_history_active";
+
+    public int Id { get; set; }
+    /// Id của station (không có ràng buộc FK).
+    public int StationId { get; set; }
+    /// Giá công đoạn (VND / phút), DECIMAL(28,16): lưu đủ số lẻ.
+    public decimal StationCost { get; set; }
+    /// true = giá đang áp dụng (mỗi trạm tối đa 1 dòng), false = giá cũ đã được thay.
+    public bool IsActivate { get; set; }
+    /// Thời điểm bắt đầu áp dụng (UTC); áp dụng đến CreateAt của dòng kế tiếp cùng trạm.
+    public DateTime CreateAt { get; set; }
+    /// Người đổi giá.
+    public string CreateBy { get; set; } = null!;
 }
 
 public class WoConfig : BaseEntity

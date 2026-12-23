@@ -1,14 +1,32 @@
 @model StationIndexViewModel
 @{
     ViewData["Title"] = L["Station.ListTitle"].Value;
-    var q = Model.Query;
     var state = Model.State;
-    // URL hiện tại (kèm query) để quay lại đúng trang sau khi sửa giá.
+    // URL hiện tại (kèm query) để quay lại đúng trang sau khi thêm / sửa giá / tạm dừng.
     var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+
+    // Lịch sử giá — chênh lệch so với giá trước: "+1,234.57 (+5.25%)". Tăng giá đỏ, giảm giá xanh.
+    string DiffText(StationCostHistoryRowDto r)
+    {
+        if (r.Diff is not { } d) return "";
+        var text = (d > 0 ? "+" : "") + Fmt.Money2(d);
+        return r.DiffPercent is { } p
+            ? $"{text} ({(p > 0 ? "+" : "")}{p.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%)"
+            : text;
+    }
+    string DiffClass(StationCostHistoryRowDto r) => r.Diff switch { > 0m => "text-danger", < 0m => "text-success", _ => "" };
 }
 
 <div class="page-header">
     <h1>@L["Station.ListHeading"]</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#stationHistoryModal">
+            <i class="bi bi-clock-history"></i> @L["Station.PriceHistory"]
+        </button>
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#stationAddModal">
+            <i class="bi bi-plus-lg"></i> @L["Station.Add"]
+        </button>
+    </div>
 </div>
 
 <div class="card">
@@ -20,6 +38,7 @@
                         <th>@Html.SortHeader(state, L["Station.Code"].Value, "stationCode")</th>
                         <th>@Html.SortHeader(state, L["Station.Name"].Value, "stationName")</th>
                         <th>@Html.SortHeader(state, L["Station.Cost"].Value, "stationCost")</th>
+                        <th>@Html.SortHeader(state, L["Station.CostFrom"].Value, "costFrom")</th>
                         <th>@L["Common.Status"]</th>
                         <th>@Html.SortHeader(state, L["Station.CreatedAt"].Value, "createAt")</th>
                         <th class="text-end">@L["Common.Actions"]</th>
@@ -29,17 +48,19 @@
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="8" class="text-center text-muted py-4">@L["Station.Empty"]</td>
+                            <td colspan="7" class="text-center text-muted py-4">@L["Station.Empty"]</td>
                         </tr>
                     }
                     @foreach (var s in Model.Items)
                     {
-                        <tr>
+                        <tr class="@(s.IsActive ? null : "text-muted")">
                             <td class="fw-semibold">@s.StationCode</td>
                             <td>@s.StationName</td>
-                            <td class="text-truncate" style="max-width: 320px;" title="@s.StationCost?.ToString("N2")">
+                            @* Giá hiện hành (station_cost_history, is_activate = 1): hiển thị làm tròn 2 số lẻ; rê chuột xem giá đầy đủ (giá dùng để tính). *@
+                            <td class="text-truncate" style="max-width: 320px;" title="@Fmt.Num(s.StationCost)">
                                 @s.StationCost?.ToString("N2")
                             </td>
+                            <td class="text-nowrap">@Fmt.Time(s.CostFrom)</td>
                             <td>
                                 @if (s.IsActive)
                                 {
@@ -51,12 +72,52 @@
                                 }
                             </td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>
-                            <td class="text-end text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary"
-                                        data-bs-toggle="modal" data-bs-target="#costEditModal"
-                                        data-id="@s.Id" data-cost="@Fmt.Num(s.StationCost)" data-station="@(s.StationCode + " - " + s.StationName)">
-                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
-                                </button>
+                            <td class="text-end">
+                                @* Menu "⋯": Sửa giá / Lịch sử giá / Tạm dừng hoặc Kích hoạt lại. Mã và tên không sửa được. *@
+                                <div class="dropdown station-menu">
+                                    <button type="button" class="btn btn-sm btn-light px-2" data-bs-toggle="dropdown" aria-expanded="false"
+                                            title="@L["Common.Actions"]" aria-label="@L["Common.Actions"]">
+                                        <i class="bi bi-three-dots"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li>
+                                            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#stationCostModal"
+                                                    data-id="@s.Id" data-code="@s.StationCode" data-name="@s.StationName"
+                                                    data-cost="@Fmt.Num(s.StationCost)" data-cost-text="@s.StationCost?.ToString("N2")"
+                                                    data-cost-from="@Fmt.Time(s.CostFrom)">
+                                                <i class="bi bi-pencil me-2"></i>@L["Station.EditCost"]
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item" data-bs-toggle="modal"
+                                                    data-bs-target="#stationHistoryModal" data-id="@s.Id">
+                                                <i class="bi bi-clock-history me-2"></i>@L["Station.PriceHistory"]
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider" /></li>
+                                        <li>
+                                            <form asp-action="SetActive" method="post"
+                                                  data-confirm="@(s.IsActive ? L["Station.ConfirmPause", s.StationCode] : L["Station.ConfirmResume", s.StationCode])"
+                                                  onsubmit="return confirm(this.dataset.confirm)">
+                                                <input type="hidden" name="id" value="@s.Id" />
+                                                <input type="hidden" name="active" value="@(s.IsActive ? "false" : "true")" />
+                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                                @if (s.IsActive)
+                                                {
+                                                    <button type="submit" class="dropdown-item text-warning">
+                                                        <i class="bi bi-pause-circle me-2"></i>@L["Station.Pause"]
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="submit" class="dropdown-item text-success">
+                                                        <i class="bi bi-play-circle me-2"></i>@L["Station.Resume"]
+                                                    </button>
+                                                }
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
                             </td>
                         </tr>
                     }
@@ -68,24 +129,68 @@
     </div>
 </div>
 
-@* ---------- Modal sửa giá công đoạn ---------- *@
-<div class="modal fade" id="costEditModal" tabindex="-1" aria-labelledby="costEditTitle" aria-hidden="true">
+@* ---------- Modal Thêm công đoạn: mã, tên (không sửa được sau khi thêm), giá ---------- *@
+<div class="modal fade" id="stationAddModal" tabindex="-1" aria-labelledby="stationAddTitle" aria-hidden="true">
     <div class="modal-dialog">
-        <form asp-action="EditCost" method="post" class="modal-content">
+        <form method="post" asp-action="Create" class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="costEditTitle">@L["Station.EditCostTitle"]</h5>
+                <h5 class="modal-title" id="stationAddTitle">@L["Station.Add"]</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common.Close"]"></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" name="id" />
                 <input type="hidden" name="returnUrl" value="@returnUrl" />
                 <div class="mb-3">
-                    <label class="form-label">@L["Field.Station"]</label>
-                    <input type="text" class="form-control" data-field="station" readonly />
+                    <label for="addCodeInput" class="form-label">@L["Station.Code"] <span class="text-danger">*</span></label>
+                    <input id="addCodeInput" name="StationCode" type="text" maxlength="50" required class="form-control" />
+                </div>
+                <div class="mb-3">
+                    <label for="addNameInput" class="form-label">@L["Station.Name"] <span class="text-danger">*</span></label>
+                    <input id="addNameInput" name="StationName" type="text" maxlength="100" required class="form-control" />
                 </div>
                 <div>
-                    <label for="costEditInput" class="form-label">@L["Field.StationCost"]</label>
-                    <input id="costEditInput" name="stationCost" type="number" step="any" min="0" max="999999999999"
+                    <label for="addCostInput" class="form-label">@L["Field.StationCost"]</label>
+                    <input id="addCostInput" name="StationCost" type="number" step="any" min="0" max="999999999999"
+                           class="form-control" placeholder="@L["Station.CostPlaceholder"]" />
+                </div>
+                <div class="form-text mt-3">@L["Station.AddHint"]</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common.Cancel"]</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> @L["Common.Save"]</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@* ---------- Modal Sửa giá: chỉ đổi giá; mã, tên chỉ đọc (JS điền theo dòng được bấm) ---------- *@
+<div class="modal fade" id="stationCostModal" tabindex="-1" aria-labelledby="stationCostTitle" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" asp-action="EditCost" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="stationCostTitle">@L["Station.EditCostTitle"]</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                @* int: chuỗi rỗng sẽ bị binding báo lỗi → mặc định "0". *@
+                <input type="hidden" name="Id" value="0" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-5">
+                        <label for="costCode" class="form-label">@L["Station.Code"]</label>
+                        <input id="costCode" type="text" readonly class="form-control-plaintext fw-semibold" data-field="code" />
+                    </div>
+                    <div class="col-sm-7">
+                        <label for="costName" class="form-label">@L["Station.Name"]</label>
+                        <input id="costName" type="text" readonly class="form-control-plaintext" data-field="name" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="form-label mb-1">@L["Station.CurrentCost"]</div>
+                    <div data-field="current"></div>
+                </div>
+                <div>
+                    <label for="costInput" class="form-label">@L["Station.NewCost"] <span class="text-danger" data-required-mark>*</span></label>
+                    <input id="costInput" name="StationCost" type="number" step="any" min="0" max="999999999999"
                            class="form-control" placeholder="@L["Station.CostPlaceholder"]" />
                 </div>
             </div>
@@ -97,20 +202,131 @@
     </div>
 </div>
 
+@* ---------- Modal Lịch sử giá: chọn công đoạn → bảng các lần đổi giá, mới nhất trước (bảng của mọi trạm có sẵn, JS chỉ ẩn / hiện) ---------- *@
+<div class="modal fade" id="stationHistoryModal" tabindex="-1" aria-labelledby="stationHistoryTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="stationHistoryTitle">@L["Station.PriceHistoryTitle"]</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Common.Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3" style="max-width: 420px;">
+                    <label for="historyStation" class="form-label">@L["Station.Label"]</label>
+                    <select id="historyStation" class="form-select">
+                        @foreach (var h in Model.PriceHistory)
+                        {
+                            var suffix = h.IsActive ? "" : " (" + L["Common.Inactive"].Value + ")";
+                            <option value="@h.Id">@h.StationCode — @(h.StationName + suffix)</option>
+                        }
+                    </select>
+                </div>
+                @foreach (var h in Model.PriceHistory)
+                {
+                    <div data-history-station="@h.Id" hidden>
+                        @if (h.Rows.Count == 0)
+                        {
+                            <div class="text-center text-muted py-4">@L["Station.HistoryEmpty"]</div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="num">@L["Field.StationCost"]</th>
+                                            <th class="num">@L["Station.CostDiff"]</th>
+                                            <th>@L["Station.CostFrom"]</th>
+                                            <th>@L["Station.CostTo"]</th>
+                                            <th>@L["Station.ChangedBy"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var r in h.Rows)
+                                        {
+                                            <tr class="@(r.IsActivate ? "table-success" : null)">
+                                                @* 2 số lẻ; rê chuột xem giá đầy đủ (giá dùng để tính). *@
+                                                <td class="num fw-semibold" title="@Fmt.Num(r.Cost)">@Fmt.Money2(r.Cost)</td>
+                                                <td class="num text-nowrap @DiffClass(r)" title="@Fmt.Num(r.Diff)">@DiffText(r)</td>
+                                                <td class="text-nowrap">@Fmt.Time(r.CreateAt)</td>
+                                                <td class="text-nowrap">
+                                                    @if (r.IsActivate)
+                                                    {
+                                                        <span class="badge bg-success">@L["Station.Current"]</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        @Fmt.Time(r.AppliedTo)
+                                                    }
+                                                </td>
+                                                <td>@r.CreateBy</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common.Close"]</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
     <script>
-        // Nút "Sửa" mang data-id / data-cost / data-station → điền vào modal.
         (function () {
-            var modal = document.getElementById('costEditModal');
-            var cost = modal.querySelector('[name="stationCost"]');
+            // Menu "⋯" nằm trong .table-responsive (overflow): dùng position fixed để menu không bị cắt ở dòng cuối.
+            document.querySelectorAll('.station-menu [data-bs-toggle="dropdown"]').forEach(function (el) {
+                new bootstrap.Dropdown(el, { popperConfig: { strategy: 'fixed' } });
+            });
+
+            // Modal Thêm: mở là nhập mã ngay.
+            var addModal = document.getElementById('stationAddModal');
+            addModal.addEventListener('shown.bs.modal', function () { addModal.querySelector('[name="StationCode"]').focus(); });
+
+            // Modal Sửa giá: điền mã, tên, giá hiện hành của dòng được bấm. Trạm đã có giá thì ô giá bắt buộc.
+            var T = @(Json.Serialize(new
+            {
+                since = L["Station.AppliedSince"].Value,
+                noCost = L["Station.NoCostYet"].Value,
+            }));
+            var modal = document.getElementById('stationCostModal');
+            var id = modal.querySelector('[name="Id"]');
+            var cost = modal.querySelector('[name="StationCost"]');
             modal.addEventListener('show.bs.modal', function (e) {
                 var btn = e.relatedTarget;
                 if (!btn) return;
-                modal.querySelector('[name="id"]').value = btn.dataset.id;
-                modal.querySelector('[data-field="station"]').value = btn.dataset.station;
-                cost.value = btn.dataset.cost || '';
+                var d = btn.dataset;
+                var hasCost = d.cost !== '';
+                id.value = d.id;
+                modal.querySelector('[data-field="code"]').value = d.code;
+                modal.querySelector('[data-field="name"]').value = d.name;
+                modal.querySelector('[data-field="current"]').textContent =
+                    hasCost ? formatText(T.since, d.costText, d.costFrom) : T.noCost;
+                cost.value = d.cost;
+                cost.required = hasCost;
+                modal.querySelector('[data-required-mark]').hidden = !hasCost;
             });
-            modal.addEventListener('shown.bs.modal', function () { cost.focus(); cost.select(); });
+            modal.addEventListener('shown.bs.modal', function () { cost.focus(); });
+
+            // Modal Lịch sử giá: mở từ menu ⋯ → chọn sẵn trạm của dòng; nút đầu trang → giữ trạm đang chọn.
+            var historyModal = document.getElementById('stationHistoryModal');
+            var historySelect = document.getElementById('historyStation');
+            function showHistory() {
+                historyModal.querySelectorAll('[data-history-station]').forEach(function (el) {
+                    el.hidden = el.dataset.historyStation !== historySelect.value;
+                });
+            }
+            historySelect.addEventListener('change', showHistory);
+            historyModal.addEventListener('show.bs.modal', function (e) {
+                var id = e.relatedTarget && e.relatedTarget.dataset.id;
+                if (id) historySelect.value = id;
+                showHistory();
+            });
         })();
     </script>
 }
