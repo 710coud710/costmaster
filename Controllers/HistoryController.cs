@@ -1,11 +1,11 @@
 using System.Globalization;
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Lịch sử tính: tra cứu các item đã tính (results_cost), mở lại bảng kết quả.</summary>
+/// Màn hình Lịch sử tính: tra cứu các item đã tính (results_cost), mở lại bảng kết quả.
 public class HistoryController(HistoryService history) : AppController
 {
     // GET /History?search=&from=&to=&page=&pageSize=&sortBy=&sortDir=

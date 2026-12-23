@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Rendering;
 
-namespace costmaster.Models;
+namespace QES.Models;
 
 // Màn hình Products (/Items): danh sách, chi tiết item kèm công đoạn (wo_config) và vật tư (material_item).
 
@@ -14,11 +14,11 @@ public class ItemDto
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
 
-    /// <summary>Số wo_config (số trạm item đi qua).</summary>
+    /// Số wo_config (số trạm item đi qua).
     public int StationCount { get; set; }
-    /// <summary>Tổng thời gian các công đoạn (phút).</summary>
+    /// Tổng thời gian các công đoạn (phút).
     public decimal TotalTime { get; set; }
-    /// <summary>Số material_item của item.</summary>
+    /// Số material_item của item.
     public int MaterialCount { get; set; }
 }
 
@@ -30,7 +30,7 @@ public class WoConfigDto
     public int StationId { get; set; }
     public string? StationCode { get; set; }
     public string? StationName { get; set; }
-    /// <summary>Trạm đang hoạt động (false nếu trạm ngưng hoặc không còn tồn tại).</summary>
+    /// Trạm đang hoạt động (false nếu trạm ngưng hoặc không còn tồn tại).
     public bool StationActive { get; set; }
     public decimal Time { get; set; }
     public DateTime CreateAt { get; set; }
@@ -49,7 +49,7 @@ public class MaterialItemDto
     public DateTime? UpdateAt { get; set; }
 }
 
-/// <summary>Trạm có thể chọn khi thêm công đoạn cho item.</summary>
+/// Trạm có thể chọn khi thêm công đoạn cho item.
 public class StationOptionDto
 {
     public int Id { get; set; }
@@ -57,7 +57,7 @@ public class StationOptionDto
     public string StationName { get; set; } = null!;
 }
 
-/// <summary>Trang danh sách Products.</summary>
+/// Trang danh sách Products.
 public class ItemIndexViewModel
 {
     public List<ItemDto> Items { get; init; } = [];
@@ -65,7 +65,7 @@ public class ItemIndexViewModel
     public QueryParams Query { get; init; } = new();
 }
 
-/// <summary>Trang chi tiết product: thông tin item + công đoạn + vật tư.</summary>
+/// Trang chi tiết product: thông tin item + công đoạn + vật tư.
 public class ItemDetailsViewModel
 {
     public ItemDto Item { get; init; } = null!;
@@ -83,7 +83,7 @@ public class ItemDetailsViewModel
         AvailableStations.Select(s => new SelectListItem($"{s.StationCode} - {s.StationName}", s.Id.ToString()));
 }
 
-/// <summary>Form sửa product (item); service nhận thẳng form này.</summary>
+/// Form sửa product (item); service nhận thẳng form này.
 public class ItemFormModel
 {
     public int Id { get; set; }
@@ -107,7 +107,7 @@ public class ItemFormModel
     };
 }
 
-/// <summary>Form thêm / sửa vật tư của item (Id = 0 khi thêm); service nhận thẳng form này.</summary>
+/// Form thêm / sửa vật tư của item (Id = 0 khi thêm); service nhận thẳng form này.
 public class MaterialFormModel
 {
     public int ItemId { get; set; }
@@ -130,7 +130,7 @@ public class MaterialFormModel
     public decimal? Bom { get; set; }
 }
 
-/// <summary>Form thêm nhanh công đoạn trên trang chi tiết.</summary>
+/// Form thêm nhanh công đoạn trên trang chi tiết.
 public class WoConfigAddModel
 {
     public int ItemId { get; set; }
@@ -145,7 +145,7 @@ public class WoConfigAddModel
     public decimal? Time { get; set; }
 }
 
-/// <summary>Form sửa công đoạn (modal): chỉ sửa time, trạm giữ nguyên.</summary>
+/// Form sửa công đoạn (modal): chỉ sửa time, trạm giữ nguyên.
 public class WoConfigEditModel
 {
     public int ItemId { get; set; }

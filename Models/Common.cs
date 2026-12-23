@@ -2,14 +2,14 @@ using System.Linq.Expressions;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
-namespace costmaster.Models;
+namespace QES.Models;
 
 // Dùng chung cho mọi màn hình: phân trang / sắp xếp, trạng thái danh sách, lỗi nghiệp vụ, trang lỗi, người dùng hiện tại.
 
-/// <summary>
+/// 
 /// Người dùng đang thao tác (ghi vào create_by). Chưa có đăng nhập → luôn "admin".
 /// Khi có đăng nhập: chỉ sửa chỗ này (đọc HttpContext.User.Identity.Name).
-/// </summary>
+/// 
 public static class CurrentUser
 {
     public const string Name = "admin";
@@ -25,16 +25,16 @@ public class BadRequestException(string message) : Exception(message);
 
 // ---------- Phân trang, tìm kiếm, sắp xếp ----------
 
-/// <summary>Tham số chung của trang danh sách: search, sortBy, sortDir, page, pageSize.</summary>
+/// Tham số chung của trang danh sách: search, sortBy, sortDir, page, pageSize.
 public class QueryParams
 {
-    /// <summary>Giới hạn trang để (Page - 1) * PageSize không tràn int (OFFSET âm → lỗi SQL).</summary>
+    /// Giới hạn trang để (Page - 1) * PageSize không tràn int (OFFSET âm → lỗi SQL).
     public const int MaxPage = 1_000_000;
 
     private int _page = 1;
     private int? _pageSize;
 
-    /// <summary>Số dòng / trang khi không truyền pageSize. Lớp con đổi được (vd. trang BOM = 10).</summary>
+    /// Số dòng / trang khi không truyền pageSize. Lớp con đổi được (vd. trang BOM = 10).
     public virtual int DefaultPageSize => 20;
 
     public int Page { get => _page; set => _page = Math.Clamp(value, 1, MaxPage); }
@@ -65,7 +65,7 @@ public static class PagingExtensions
         return new PagedResult<T> { Items = items, Page = p.Page, PageSize = p.PageSize, TotalCount = total };
     }
 
-    /// <summary>Phân trang dữ liệu đã nằm trong bộ nhớ (vd. kết quả store procedure).</summary>
+    /// Phân trang dữ liệu đã nằm trong bộ nhớ (vd. kết quả store procedure).
     public static PagedResult<T> ToPaged<T>(this IEnumerable<T> source, QueryParams p)
     {
         var list = source as IList<T> ?? source.ToList();
@@ -73,15 +73,15 @@ public static class PagingExtensions
         return new PagedResult<T> { Items = items, Page = p.Page, PageSize = p.PageSize, TotalCount = list.Count };
     }
 
-    /// <summary>Sắp xếp tăng / giảm dần; trả IOrderedQueryable để nối thêm ThenBy (thứ tự phụ).</summary>
+    /// Sắp xếp tăng / giảm dần; trả IOrderedQueryable để nối thêm ThenBy (thứ tự phụ).
     public static IOrderedQueryable<T> OrderByDir<T, TKey>(this IQueryable<T> q, Expression<Func<T, TKey>> key, bool desc)
         => desc ? q.OrderByDescending(key) : q.OrderBy(key);
 }
 
-/// <summary>
+/// 
 /// Trạng thái của một trang danh sách (tìm kiếm, bộ lọc, sắp xếp, phân trang).
 /// Dùng cho Views/Shared/_Pager.cshtml và Html.SortHeader(...) để tạo link giữ nguyên các tham số đang dùng.
-/// </summary>
+/// 
 public class ListState
 {
     public int Page { get; init; }
@@ -91,7 +91,7 @@ public class ListState
     public string? SortBy { get; init; }
     public bool Desc { get; init; }
 
-    /// <summary>Tham số query hiện tại: search, sortBy, sortDir, page, pageSize và các bộ lọc.</summary>
+    /// Tham số query hiện tại: search, sortBy, sortDir, page, pageSize và các bộ lọc.
     public RouteValueDictionary Values { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="filters">Bộ lọc thêm, ví dụ new { currency = q.Currency }.</param>
@@ -113,7 +113,7 @@ public class ListState
         return s;
     }
 
-    /// <summary>Bản sao các tham số, đổi một vài giá trị (null = bỏ tham số).</summary>
+    /// Bản sao các tham số, đổi một vài giá trị (null = bỏ tham số).
     public RouteValueDictionary With(params (string Key, object? Value)[] changes)
     {
         var d = new RouteValueDictionary(Values);

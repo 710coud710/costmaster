@@ -3,43 +3,43 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Helpers;
+namespace QES.Helpers;
 
-/// <summary>
+/// 
 /// Ngôn ngữ giao diện: tiếng Việt (mặc định) và tiếng Nhật.
 /// Mỗi ngôn ngữ một file bản dịch <c>Resources/Lang/{Code}.json</c>, cùng bộ key tiếng Anh (xem <see cref="JsonStringLocalizer"/>).
-/// </summary>
+/// 
 public static class AppLanguages
 {
-    /// <summary>Ngôn ngữ khi người dùng chưa chọn (chưa có cookie), đồng thời là ngôn ngữ dự phòng khi thiếu bản dịch.</summary>
+    /// Ngôn ngữ khi người dùng chưa chọn (chưa có cookie), đồng thời là ngôn ngữ dự phòng khi thiếu bản dịch.
     public const string Default = "vi";
 
-    /// <summary>Thư mục chứa file bản dịch, tính từ thư mục gốc của app.</summary>
+    /// Thư mục chứa file bản dịch, tính từ thư mục gốc của app.
     public const string ResourcesPath = "Resources/Lang";
 
-    /// <summary>Các ngôn ngữ trong nút đổi ngôn ngữ, theo thứ tự; tên viết bằng chính ngôn ngữ đó.</summary>
+    /// Các ngôn ngữ trong nút đổi ngôn ngữ, theo thứ tự; tên viết bằng chính ngôn ngữ đó.
     public static readonly IReadOnlyList<LanguageOption> All =
     [
         new("vi", "Tiếng Việt"),
         new("ja", "日本語"),
     ];
 
-    /// <summary>Ngôn ngữ theo mã (không phân biệt hoa thường; "ja-JP" → "ja"), không có → null.</summary>
+    /// Ngôn ngữ theo mã (không phân biệt hoa thường; "ja-JP" → "ja"), không có → null.
     public static LanguageOption? Find(string? code) =>
         All.FirstOrDefault(l => string.Equals(l.Code, code, StringComparison.OrdinalIgnoreCase))
         ?? All.FirstOrDefault(l => code is not null && code.StartsWith(l.Code + "-", StringComparison.OrdinalIgnoreCase));
 }
 
-/// <summary>Một ngôn ngữ: mã văn hóa (vi, ja) và tên hiển thị.</summary>
+/// Một ngôn ngữ: mã văn hóa (vi, ja) và tên hiển thị.
 public record LanguageOption(string Code, string Name);
 
-/// <summary>
+/// 
 /// Lớp đánh dấu cho <c>IStringLocalizer&lt;SharedResource&gt;</c>: cả app dùng chung một bộ bản dịch
 /// (file <c>Resources/Lang/{ngôn ngữ}.json</c>, xem <see cref="JsonStringLocalizer"/>).
-/// </summary>
+/// 
 public sealed class SharedResource;
 
-/// <summary>
+/// 
 /// Bản dịch đọc từ file JSON, một file mỗi ngôn ngữ (<c>Resources/Lang/vi.json</c>, <c>ja.json</c>).
 /// - Key tiếng Anh, gom nhóm bằng object lồng nhau: <c>{ "Common": { "Save": "Lưu" } }</c> → key <c>Common.Save</c>.
 ///   Trong code / view: <c>L["Common.Save"]</c>, có tham số: <c>L["Bom.Calculated", n]</c> với value "Đã tính {0} item.".
@@ -49,7 +49,7 @@ public sealed class SharedResource;
 ///   file kia không có.
 /// - Tham số <c>{0}</c>, <c>{1}</c>... giống string.Format, định dạng số theo CurrentCulture (en-US).
 /// File chỉ đọc lúc khởi động: sửa bản dịch xong phải khởi động lại app.
-/// </summary>
+/// 
 public sealed class JsonStringLocalizer(
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> tables,
     ILogger logger, bool logMissing) : IStringLocalizer
@@ -100,7 +100,7 @@ public sealed class JsonStringLocalizer(
     }
 }
 
-/// <summary>Trả về cùng một <see cref="JsonStringLocalizer"/> cho mọi lớp / view / DataAnnotations (một bộ bản dịch dùng chung).</summary>
+/// Trả về cùng một <see cref="JsonStringLocalizer"/> cho mọi lớp / view / DataAnnotations (một bộ bản dịch dùng chung).
 public sealed class JsonStringLocalizerFactory : IStringLocalizerFactory
 {
     private static readonly JsonDocumentOptions ReadOptions = new()
@@ -133,7 +133,7 @@ public sealed class JsonStringLocalizerFactory : IStringLocalizerFactory
     public IStringLocalizer Create(Type resourceSource) => _localizer;
     public IStringLocalizer Create(string baseName, string location) => _localizer;
 
-    /// <summary>Đọc một file bản dịch, nối các object lồng nhau thành key "Nhóm.Key". Sai cú pháp → dừng app lúc khởi động.</summary>
+    /// Đọc một file bản dịch, nối các object lồng nhau thành key "Nhóm.Key". Sai cú pháp → dừng app lúc khởi động.
     private static Dictionary<string, string> Load(string file)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -165,7 +165,7 @@ public sealed class JsonStringLocalizerFactory : IStringLocalizerFactory
         }
     }
 
-    /// <summary>Development: key có ở ngôn ngữ này mà thiếu ở ngôn ngữ kia (so với tiếng Việt).</summary>
+    /// Development: key có ở ngôn ngữ này mà thiếu ở ngôn ngữ kia (so với tiếng Việt).
     private static void ReportKeyDifferences(Dictionary<string, IReadOnlyDictionary<string, string>> tables, ILogger logger)
     {
         if (!tables.TryGetValue(AppLanguages.Default, out var main)) return;

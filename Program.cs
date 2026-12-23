@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Services;
+using QES.Data;
+using QES.Helpers;
+using QES.Services;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;

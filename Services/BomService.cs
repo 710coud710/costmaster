@@ -1,23 +1,23 @@
 using System.Globalization;
 using ClosedXML.Excel;
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Data;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Services;
+namespace QES.Services;
 
-/// <summary>
+/// 
 /// Màn hình BOM: danh sách vật tư (material_item JOIN item), nút Tính (lưu results_cost), trang kết quả và xuất Excel.
 /// Dùng chung: <see cref="PriceProductService.GetAllAsync"/> (bảng giá), <see cref="SystemConfigService.LoadAsync"/> (cấu hình).
-/// </summary>
+/// </>
 public class BomService(AppDbContext db, PriceProductService priceProducts, SystemConfigService configs,
     IStringLocalizer<SharedResource> L)
 {
     // ==================== Danh sách BOM ====================
 
-    /// <summary>Danh sách material_item kèm ItemNo / DWGNo (chỉ đọc) của các item CHƯA tính: tìm kiếm, sắp xếp, phân trang.</summary>
+    /// Danh sách material_item kèm ItemNo / DWGNo (chỉ đọc) của các item CHƯA tính: tìm kiếm, sắp xếp, phân trang.
     public Task<PagedResult<BomRowDto>> GetListAsync(BomQuery q)
     {
         // Nguồn chính là material_item; item chỉ JOIN vào để hiện ItemNo / DWGNo.
@@ -53,10 +53,10 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         return sorted.ThenBy(x => x.ItemId).ThenBy(x => x.MaterialItemId).ToPagedAsync(q);
     }
 
-    /// <summary>
+    /// 
     /// Điền Material Name cho các dòng (thường là một trang) từ store getPriceProduct, khớp SKU = material_no.
     /// Store lỗi → trả về thông báo lỗi (danh sách vẫn hiện, cột để trống); bình thường → null.
-    /// </summary>
+    /// 
     public async Task<string?> FillMaterialNamesAsync(IReadOnlyList<BomRowDto> rows)
     {
         if (rows.Count == 0) return null;
@@ -78,10 +78,10 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
     // ==================== Nút Tính ====================
 
-    /// <summary>
+    /// 
     /// Tính riêng từng item (dùng toàn bộ material_item của item) và thêm vào results_cost trong một transaction.
     /// Item thiếu một trong 3 chi phí → không lưu (vẫn ở trang BOM), kèm cảnh báo; không item nào lưu được → BadRequestException.
-    /// </summary>
+    /// 
     public async Task<BomCalcOutcome> CalculateAsync(IReadOnlyCollection<int> itemIds)
     {
         var ids = itemIds.Distinct().ToList();
@@ -158,10 +158,10 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         return new BomCalcOutcome(saved, warnings);
     }
 
-    /// <summary>
+    /// 
     /// Bảng giá từ store QES.dbo.getPriceProduct (không tham số, trả về toàn bộ báo giá đã duyệt), gom theo SKU.
     /// Không gọi được store → BadRequestException (không ghi gì).
-    /// </summary>
+    /// 
     private async Task<ILookup<string, PriceProductDto>> LoadPricesAsync()
     {
         try
@@ -176,7 +176,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         }
     }
 
-    /// <summary>
+    /// 
     /// Chi phí của một item.
     /// - Chi phí NVL = Σ Price(SKU = material_no) × bom. Chỉ cần một vật tư thiếu BOM, chưa có giá,
     ///   giá không phải VND hoặc có nhiều giá khác nhau → để trống (không hiện con số sai).
@@ -185,7 +185,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
     /// - Chi phí công đoạn = Σ (thời gian tại trạm × station.station_cost). Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
-    /// </summary>
+    /// 
     private (decimal? Material, decimal? Labor, decimal? Process) Compute(
         List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
         List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, decimal laborRate,
@@ -239,17 +239,17 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         return (material, labor, process);
     }
 
-    /// <summary>
+    /// 
     /// Làm tròn tổng chi phí đến hàng đơn vị VND như ROUND(x, 0) của Excel:
     /// .5 làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921).
-    /// </summary>
+    /// 
     private static decimal RoundVnd(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
 
     private record StationTime(int ItemId, int StationId, decimal Time);
 
     // ==================== Trang kết quả ====================
 
-    /// <summary>Kết quả đã lưu của các item (item chưa có results_cost bị bỏ qua), theo thứ tự itemIds.</summary>
+    /// Kết quả đã lưu của các item (item chưa có results_cost bị bỏ qua), theo thứ tự itemIds.
     public async Task<BomResultViewModel> GetResultAsync(IReadOnlyCollection<int> itemIds)
     {
         var ids = itemIds.Distinct().ToList();
@@ -298,14 +298,14 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
     private const string MoneyFormat = "#,##0";
     private const string StationCostFormat = "#,##0.00";
-    /// <summary>Định dạng kế toán: "$" canh trái, số canh phải (như mẫu "$ 10.49").</summary>
+    /// Định dạng kế toán: "$" canh trái, số canh phải (như mẫu "$ 10.49").
     private const string UsdFormat = "_(\"$\"* #,##0.00_);_(\"$\"* (#,##0.00);_(\"$\"* \"-\"??_);_(@_)";
 
-    /// <summary>Tên file: bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx (giờ Việt Nam).</summary>
+    /// Tên file: bang_tinh_gia_tkl_yyyyMMdd_HHmmss.xlsx (giờ Việt Nam).
     public static string ExcelFileName(DateTime utcNow) =>
         $"bang_tinh_gia_tkl_{utcNow.AddHours(7).ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.xlsx";
 
-    /// <summary>File .xlsx của bảng kết quả; tiêu đề, header, tên sheet theo ngôn ngữ đang chọn.</summary>
+    /// File .xlsx của bảng kết quả; tiêu đề, header, tên sheet theo ngôn ngữ đang chọn.
     public byte[] ExportExcel(BomResultViewModel data)
     {
         var tiers = BomResultViewModel.PriceTiers;
@@ -404,11 +404,11 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         return ms.ToArray();
     }
 
-    /// <summary>
+    /// 
     /// Sheet "Tỉ giá" (tab "Giá bán kinh doanh" trên web): mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item, Item Name = DWG No,
     /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) theo cấu hình lúc tính của item
     /// (<see cref="PricingConfig.UsdOf"/>, = công thức Excel =ROUND(E/$H$1*1.05,2) với 26,266 và +5%).
-    /// </summary>
+    /// 
     private void AddExchangeSheet(XLWorkbook wb, BomResultViewModel data)
     {
         var tiers = BomResultViewModel.PriceTiers;

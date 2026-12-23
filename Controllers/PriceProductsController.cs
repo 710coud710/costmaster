@@ -1,10 +1,10 @@
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Price Product: tra cứu bảng giá, gọi thẳng store QES.dbo.getPriceProduct (chỉ đọc).</summary>
+/// Màn hình Price Product: tra cứu bảng giá, gọi thẳng store QES.dbo.getPriceProduct (chỉ đọc).
 public class PriceProductsController(PriceProductService priceProducts) : AppController
 {
     // GET /PriceProducts?search=&currency=&page=&pageSize=&sortBy=&sortDir=

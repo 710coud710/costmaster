@@ -1,12 +1,12 @@
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Data;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Services;
+namespace QES.Services;
 
-/// <summary>Màn hình Danh sách công đoạn: danh sách trạm (station) và sửa giá công đoạn.</summary>
+/// Màn hình Danh sách công đoạn: danh sách trạm (station) và sửa giá công đoạn.
 public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
     private IQueryable<StationDto> Query() => db.Stations.AsNoTracking().Select(x => new StationDto
@@ -40,7 +40,7 @@ public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
         return query.ToPagedAsync(q);
     }
 
-    /// <summary>Đổi giá công đoạn (VND / phút) của trạm; null = chưa có giá.</summary>
+    /// Đổi giá công đoạn (VND / phút) của trạm; null = chưa có giá.
     public async Task<StationDto> SetCostAsync(int id, decimal? cost)
     {
         var entity = await db.Stations.FindAsync(id) ?? throw new NotFoundException(L["Station.NotFoundById", id]);

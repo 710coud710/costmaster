@@ -1,10 +1,10 @@
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Products: item + công đoạn (wo_config) + vật tư (material_item) của item.</summary>
+/// Màn hình Products: item + công đoạn (wo_config) + vật tư (material_item) của item.
 public class ItemsController(ItemService items) : AppController
 {
     // ---------- Danh sách ----------
@@ -174,10 +174,10 @@ public class ItemsController(ItemService items) : AppController
 
     // ---------- Helpers ----------
 
-    /// <summary>
+    /// 
     /// Thao tác nhanh trên trang chi tiết: kiểm tra ModelState, chạy action, báo Success / Error,
     /// rồi quay về đầu trang Details/{itemId} (không kèm #anchor để thấy được thông báo ở đầu trang).
-    /// </summary>
+    /// 
     private async Task<IActionResult> RunAndBack(int itemId, Func<Task<string>> action)
     {
         // Item đã bị xóa (vd. ở tab khác): về danh sách. Quay về Details sẽ thành trang 404
@@ -213,7 +213,7 @@ public class ItemsController(ItemService items) : AppController
         return RedirectToAction(nameof(Details), new { id = itemId });
     }
 
-    /// <summary>Bản ghi con phải thuộc đúng item đang xem.</summary>
+    /// Bản ghi con phải thuộc đúng item đang xem.
     private void EnsureBelongs(int actualItemId, int itemId)
     {
         if (actualItemId != itemId)

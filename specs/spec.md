@@ -82,7 +82,7 @@ Trình duyệt (HTML form, link, jQuery)
 ## 4. Cấu trúc thư mục
 
 ```
-costmaster/
+QES/
 ├── Controllers/                      # 1 controller / màn hình
 │   ├── AppController.cs              # Controller cơ sở: Success() / Error() / Info() ghi TempData, LocalOrNull()
 │   ├── BomController.cs              # Chi tiết BOM, nút Tính, Kết quả, Xuất Excel
@@ -127,7 +127,7 @@ costmaster/
 └── Program.cs
 ```
 
-Namespace theo thư mục: `costmaster.Controllers`, `costmaster.Services`, `costmaster.Models`, `costmaster.Helpers`, `costmaster.Data`.
+Namespace theo thư mục: `QES.Controllers`, `QES.Services`, `QES.Models`, `QES.Helpers`, `QES.Data`.
 
 ## 5. Giao diện
 

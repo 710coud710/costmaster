@@ -1,18 +1,18 @@
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Data;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Services;
+namespace QES.Services;
 
-/// <summary>
+/// 
 /// Màn hình Cấu hình: cấu hình tính giá (bảng system_config, vài chục dòng). Không sửa / xóa dòng: đổi giá trị = thêm dòng mới,
 /// nhờ đó kết quả đã tính vẫn tra được giá trị lúc tính (<see cref="PricingConfigHistory.At"/>).
-/// </summary>
+/// 
 public class SystemConfigService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
-    /// <summary>Mọi lần đặt giá trị, để tra giá trị theo thời điểm. Dùng chung với BomService (Tính, trang kết quả).</summary>
+    /// Mọi lần đặt giá trị, để tra giá trị theo thời điểm. Dùng chung với BomService (Tính, trang kết quả).
     public async Task<PricingConfigHistory> LoadAsync()
     {
         var rows = await db.SystemConfigs.AsNoTracking()
@@ -25,7 +25,7 @@ public class SystemConfigService(AppDbContext db, IStringLocalizer<SharedResourc
         return new PricingConfigHistory(rows);
     }
 
-    /// <summary>Thêm 1 dòng cho mỗi giá trị có thay đổi (cùng thời điểm, người sửa hiện tại). Trả về số giá trị đã đổi.</summary>
+    /// Thêm 1 dòng cho mỗi giá trị có thay đổi (cùng thời điểm, người sửa hiện tại). Trả về số giá trị đã đổi.
     public async Task<int> UpdateAsync(PricingConfig input)
     {
         var current = (await LoadAsync()).Current;

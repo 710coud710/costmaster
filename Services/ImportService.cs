@@ -1,27 +1,27 @@
 using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Data;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Services;
+namespace QES.Services;
 
-/// <summary>File import không đọc được (vd. .xlsx hỏng). Message hiển thị thẳng cho người dùng.</summary>
+/// File import không đọc được (vd. .xlsx hỏng). Message hiển thị thẳng cho người dùng.
 public class ImportFileFormatException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <summary>
+/// 
 /// Màn hình Upload File: file tạm giữa 2 bước Preview → Confirm, đọc file .csv / .xlsx, file mẫu,
 /// import capacity (item + wo_config) và import BOM (material_item).
-/// </summary>
+/// 
 public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, IWebHostEnvironment env, IConfiguration config)
 {
-    /// <summary>Dung lượng file tối đa (MB), cấu hình Import:MaxFileSizeMB, mặc định 5.</summary>
+    /// Dung lượng file tối đa (MB), cấu hình Import:MaxFileSizeMB, mặc định 5.
     public int MaxFileSizeMB { get; } = MaxFileSizeMBOf(config);
 
-    /// <summary>Thư mục gốc của app (chứa docs/ có file mẫu).</summary>
+    /// Thư mục gốc của app (chứa docs/ có file mẫu).
     private readonly string _contentRoot = env.ContentRootPath;
 
     public static int MaxFileSizeMBOf(IConfiguration config)
@@ -34,13 +34,13 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     // {folder}/{guid:N}.csv hoặc .xlsx (giữ phần mở rộng để biết cách đọc). Token luôn là Guid và phần mở rộng chỉ lấy
     // từ danh sách cố định nên không thể trỏ ra ngoài thư mục tạm (chống path traversal).
 
-    /// <summary>File tạm quá thời gian này bị coi là hết hạn và bị dọn.</summary>
+    /// File tạm quá thời gian này bị coi là hết hạn và bị dọn.
     public static readonly TimeSpan TempMaxAge = TimeSpan.FromHours(1);
 
     private readonly string _tempFolder = Path.Combine(env.ContentRootPath,
         string.IsNullOrWhiteSpace(config["Import:TempFolder"]) ? "App_Data/uploads" : config["Import:TempFolder"]!);
 
-    /// <summary>Lưu file upload, trả về token (Guid dạng "N"). <paramref name="extension"/> phải nằm trong <see cref="Extensions"/>.</summary>
+    /// Lưu file upload, trả về token (Guid dạng "N"). <paramref name="extension"/> phải nằm trong <see cref="Extensions"/>.
     public async Task<string> SaveTempAsync(IFormFile file, string extension)
     {
         var ext = Extensions.FirstOrDefault(e => e.Equals(extension, StringComparison.OrdinalIgnoreCase))
@@ -52,7 +52,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         return token;
     }
 
-    /// <summary>Đường dẫn file tạm còn hạn theo token; token sai định dạng / file không có / hết hạn → null.</summary>
+    /// Đường dẫn file tạm còn hạn theo token; token sai định dạng / file không có / hết hạn → null.
     public string? FindTemp(string? token)
     {
         if (!Guid.TryParseExact(token, "N", out var guid)) return null;
@@ -70,13 +70,13 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         return null;
     }
 
-    /// <summary>
+    /// 
     /// Nhận file tạm để import thật: mở độc quyền (FileShare.None) và tự xóa khi đóng (DeleteOnClose),
     /// nên khi nhiều request Confirm cùng token chạy song song chỉ một request đọc được file.
     /// (File.Move không dùng được: trên Windows nhiều luồng cùng move một file vẫn có thể cùng "thành công".)
     /// Phần mở rộng của file: Path.GetExtension(stream.Name).
     /// Trả về null nếu token sai / file không còn / hết hạn / đang được request khác xử lý.
-    /// </summary>
+    /// 
     public FileStream? ClaimTemp(string? token)
     {
         var path = FindTemp(token);
@@ -90,14 +90,14 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         catch (UnauthorizedAccessException) { return null; } // đang chờ xóa
     }
 
-    /// <summary>Xóa file tạm theo token (bỏ qua token không hợp lệ).</summary>
+    /// Xóa file tạm theo token (bỏ qua token không hợp lệ).
     public void DeleteTemp(string? token)
     {
         if (!Guid.TryParseExact(token, "N", out var guid)) return;
         foreach (var ext in Extensions) TryDelete(TempPath(guid.ToString("N"), ext));
     }
 
-    /// <summary>Xóa các file tạm cũ hơn <see cref="TempMaxAge"/>.</summary>
+    /// Xóa các file tạm cũ hơn <see cref="TempMaxAge"/>.
     public void CleanupExpiredTemp()
     {
         if (!Directory.Exists(_tempFolder)) return;
@@ -125,7 +125,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     public const string Csv = ".csv";
     public const string Xlsx = ".xlsx";
 
-    /// <summary>Phần mở rộng được chấp nhận (chữ thường).</summary>
+    /// Phần mở rộng được chấp nhận (chữ thường).
     public static readonly IReadOnlyList<string> Extensions = [Csv, Xlsx];
 
     public static bool IsSupported(string? extension) =>
@@ -146,7 +146,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         }
     }
 
-    /// <summary>Parser CSV tối giản (RFC 4180): dấu phẩy, ngoặc kép, "" để escape, xuống dòng \n hoặc \r\n.</summary>
+    /// Parser CSV tối giản (RFC 4180): dấu phẩy, ngoặc kép, "" để escape, xuống dòng \n hoặc \r\n.
     public static List<List<string>> ParseCsv(string text)
     {
         var rows = new List<List<string>>();
@@ -189,11 +189,11 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         return rows;
     }
 
-    /// <summary>
+    /// 
     /// Sheet đầu tiên, từ ô A1 đến dòng / cột cuối có dữ liệu.
     /// Số lấy theo giá trị thật trong ô (không theo định dạng hiển thị), dấu chấm thập phân: 1.5, 0.02438.
     /// Ô công thức lấy giá trị đã tính.
-    /// </summary>
+    /// 
     private List<List<string>> ReadXlsx(Stream stream)
     {
         XLWorkbook wb;
@@ -246,10 +246,10 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         };
     }
 
-    /// <summary>
+    /// 
     /// Số Excel (double) → chữ, qua decimal (làm tròn 15 chữ số có nghĩa như Excel hiển thị) để bỏ sai số nhị phân:
     /// 0.1 + 0.2 → "0.3", 36729401 → "36729401".
-    /// </summary>
+    /// 
     private static string NumberText(double d)
     {
         try { return ((decimal)d).ToString(CultureInfo.InvariantCulture); }
@@ -258,15 +258,15 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
 
     // ==================== File mẫu (GET /Import/Sample) ====================
 
-    /// <summary>Cột chữ (mã, tên): định dạng Text ("@") cả cột để Excel không đổi mã số thành số / bỏ số 0 đầu.</summary>
+    /// Cột chữ (mã, tên): định dạng Text ("@") cả cột để Excel không đổi mã số thành số / bỏ số 0 đầu.
     private static readonly HashSet<string> TextColumns = new(
         ["name", "item_no", "dwg_no", "classify", "material_item", "material_name", "material_information"],
         StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
+    /// 
     /// File mẫu: dòng tiêu đề + 1 dòng mẫu, lấy từ file cố định docs/{type}.csv. Mặc định .xlsx, <paramref name="format"/> = "csv" → .csv.
     /// Không có file mẫu → null.
-    /// </summary>
+    /// 
     public (byte[] Content, string ContentType, string FileName)? BuildSample(string type, string? format)
     {
         var path = Path.Combine(_contentRoot, "docs", $"{type}.csv");
@@ -311,7 +311,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         return ms.ToArray();
     }
 
-    /// <summary>CSV UTF-8 có BOM (Excel mở đúng tiếng Việt), ô có dấu phẩy / ngoặc kép / xuống dòng được bọc "".</summary>
+    /// CSV UTF-8 có BOM (Excel mở đúng tiếng Việt), ô có dấu phẩy / ngoặc kép / xuống dòng được bọc "".
     private static byte[] SampleCsv(IReadOnlyList<string> header, IReadOnlyList<string> sample)
     {
         static string Line(IEnumerable<string> cells) => string.Join(",", cells.Select(Escape));
@@ -657,10 +657,10 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         return result;
     }
 
-    /// <summary>
+    /// 
     /// Số ≥ 0, tối đa 6 chữ số thập phân. Ô trống: <paramref name="required"/> (bom) → lỗi; không bắt buộc (weight) → null.
     /// Không phải số / âm / quá giới hạn → lỗi, trả về null.
-    /// </summary>
+    /// 
     private decimal? ParseNumber(string raw, string column, int rowNo, List<ImportError> errors, ref bool ok, bool required = true)
     {
         if (raw.Length == 0)

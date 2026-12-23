@@ -1,4 +1,4 @@
-namespace costmaster.Models;
+namespace QES.Models;
 
 // Màn hình Danh sách công đoạn (/Stations): danh sách + sửa giá công đoạn.
 
@@ -9,11 +9,11 @@ public class StationDto
     public string StationName { get; set; } = null!;
     public string? Description { get; set; }
     public bool IsActive { get; set; }
-    /// <summary>Giá công đoạn (VND / phút).</summary>
+    /// Giá công đoạn (VND / phút).
     public decimal? StationCost { get; set; }
     public DateTime CreateAt { get; set; }
     public DateTime? UpdateAt { get; set; }
-    /// <summary>Số wo_config (công đoạn) đang dùng trạm này.</summary>
+    /// Số wo_config (công đoạn) đang dùng trạm này.
     public int ItemCount { get; set; }
 }
 
@@ -24,7 +24,7 @@ public class StationQuery : QueryParams
     public bool? IsActive { get; set; }
 }
 
-/// <summary>Trang danh sách công đoạn.</summary>
+/// Trang danh sách công đoạn.
 public class StationIndexViewModel
 {
     public StationQuery Query { get; init; } = new();

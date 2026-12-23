@@ -1,10 +1,10 @@
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Danh sách công đoạn: danh sách trạm + sửa giá công đoạn.</summary>
+/// Màn hình Danh sách công đoạn: danh sách trạm + sửa giá công đoạn.
 public class StationsController(StationService stations) : AppController
 {
     // GET /Stations?search=&isActive=&page=&sortBy=&sortDir=
@@ -48,7 +48,7 @@ public class StationsController(StationService stations) : AppController
         return BackToList(returnUrl);
     }
 
-    /// <summary>Quay lại danh sách đang xem (giữ search / lọc / trang) nếu returnUrl hợp lệ.</summary>
+    /// Quay lại danh sách đang xem (giữ search / lọc / trang) nếu returnUrl hợp lệ.
     private IActionResult BackToList(string? returnUrl) =>
         LocalOrNull(returnUrl) is { } url ? LocalRedirect(url) : RedirectToAction(nameof(Index));
 }

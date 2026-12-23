@@ -1,12 +1,12 @@
-using costmaster.Data;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Data;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Services;
+namespace QES.Services;
 
-/// <summary>Màn hình Products: item (item), công đoạn của item (wo_config), vật tư của item (material_item).</summary>
+/// Màn hình Products: item (item), công đoạn của item (wo_config), vật tư của item (material_item).
 public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {
     // ==================== Item ====================
@@ -110,7 +110,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
             .OrderBy(x => x.StationCode).ThenBy(x => x.Id).ToListAsync();
     }
 
-    /// <summary>Trạm đang hoạt động mà item chưa có công đoạn (để chọn khi thêm).</summary>
+    /// Trạm đang hoạt động mà item chưa có công đoạn (để chọn khi thêm).
     public async Task<List<StationOptionDto>> GetAvailableStationsAsync(int itemId)
         => await db.Stations.AsNoTracking()
             .Where(s => s.IsActive && !db.WoConfigs.Any(w => w.ItemId == itemId && w.StationId == s.Id))
@@ -131,7 +131,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         return await GetWoConfigAsync(entity.Id);
     }
 
-    /// <summary>Chỉ sửa time; item và trạm giữ nguyên như bản ghi hiện có.</summary>
+    /// Chỉ sửa time; item và trạm giữ nguyên như bản ghi hiện có.
     public async Task<WoConfigDto> UpdateWoConfigTimeAsync(int id, decimal? time)
     {
         var entity = await db.WoConfigs.FindAsync(id)
@@ -209,7 +209,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         return await GetMaterialAsync(entity.Id);
     }
 
-    /// <summary>Sửa vật tư <c>form.Id</c> của item <c>form.ItemId</c>.</summary>
+    /// Sửa vật tư <c>form.Id</c> của item <c>form.ItemId</c>.
     public async Task<MaterialItemDto> UpdateMaterialAsync(MaterialFormModel form)
     {
         var entity = await db.MaterialItems.FindAsync(form.Id)
@@ -236,7 +236,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         e.Bom = f.Bom;
     }
 
-    /// <summary>weight, bom: số ≥ 0, tối đa 6 chữ số thập phân (không tự làm tròn); item phải còn; không trùng mã vật tư.</summary>
+    /// weight, bom: số ≥ 0, tối đa 6 chữ số thập phân (không tự làm tròn); item phải còn; không trùng mã vật tư.
     private async Task ValidateMaterialAsync(MaterialFormModel f, int? excludeId)
     {
         Check(f.Weight, L["Field.Weight"].Value);

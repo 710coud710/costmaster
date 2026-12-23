@@ -1,10 +1,10 @@
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Cấu hình: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (bảng system_config).</summary>
+/// Màn hình Cấu hình: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (bảng system_config).
 public class SystemConfigController(SystemConfigService configs) : AppController
 {
     // GET /SystemConfig

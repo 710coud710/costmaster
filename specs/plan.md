@@ -38,7 +38,7 @@ Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem 
 ### Cấu trúc
 
 ```
-costmaster/
+QES/
 ├── Controllers/      9 file (8 màn hình + AppController)
 ├── Services/         7 file, class cụ thể, không interface
 ├── Models/           9 file
@@ -57,7 +57,7 @@ costmaster/
 
 - Controller gọi thẳng service (đăng ký `AddScoped<XxxService>()`), không dùng `AppDbContext`.
 - **Một model cho cả view và service**: form bind thẳng vào model, service nhận và trả model đó. Entity không đưa ra view.
-- Mỗi thư mục một namespace: `costmaster.Controllers`, `.Services`, `.Models`, `.Helpers`, `.Data`.
+- Mỗi thư mục một namespace: `QES.Controllers`, `.Services`, `.Models`, `.Helpers`, `.Data`.
 - Đổi cấu trúc bảng: sửa `QES_create_tables.sql` (viết kiểu `IF NOT EXISTS` để chạy lại an toàn) + entity / `AppDbContext`, chạy script trên DB **trước** khi chép code mới.
 
 ## Đã làm

@@ -1,14 +1,14 @@
-using costmaster.Models;
-using costmaster.Services;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình BOM: danh sách vật tư (material_item kèm ItemNo / DWGNo), nút Tính, trang kết quả, xuất Excel.</summary>
+/// Màn hình BOM: danh sách vật tư (material_item kèm ItemNo / DWGNo), nút Tính, trang kết quả, xuất Excel.
 public class BomController(BomService bomService) : AppController
 {
-    /// <summary>Số item tối đa mỗi lần Tính (một trang hiện tối đa 100 dòng).</summary>
+    /// Số item tối đa mỗi lần Tính (một trang hiện tối đa 100 dòng).
     private const int MaxItems = 100;
 
     // GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=
@@ -106,7 +106,7 @@ public class BomController(BomService bomService) : AppController
             BomService.ExcelFileName(DateTime.UtcNow));
     }
 
-    /// <summary>/Bom/Result?itemIds=1&amp;itemIds=2 (route values không tự tách mảng thành nhiều tham số).</summary>
+    /// /Bom/Result?itemIds=1&amp;itemIds=2 (route values không tự tách mảng thành nhiều tham số).
     private string ResultUrl(IEnumerable<int> ids) =>
         Url.Action(nameof(Result)) + "?" + string.Join("&", ids.Select(id => $"itemIds={id}"));
 }

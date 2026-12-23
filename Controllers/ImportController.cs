@@ -1,6 +1,6 @@
-using costmaster.Helpers;
-using costmaster.Models;
-using costmaster.Services;
+using QES.Helpers;
+using QES.Models;
+using QES.Services;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Localization;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Màn hình Upload File: import capacity / BOM theo 2 bước Preview (dryRun) → Confirm.</summary>
+/// Màn hình Upload File: import capacity / BOM theo 2 bước Preview (dryRun) → Confirm.
 public class ImportController(ImportService import, ILogger<ImportController> logger) : AppController
 {
     // GET /Import?type=capacity|bom
@@ -159,11 +159,11 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
     }
 }
 
-/// <summary>
+/// 
 /// Giới hạn kích thước request upload theo Import:MaxFileSizeMB (+1 MB cho phần multipart).
 /// Chạy trước kiểm tra antiforgery (vốn đọc cả body): request khai báo Content-Length quá lớn
 /// được chuyển về trang Upload kèm thông báo thay vì trang lỗi 400/413.
-/// </summary>
+/// 
 [AttributeUsage(AttributeTargets.Method)]
 public class ImportUploadLimitAttribute : Attribute, IAuthorizationFilter, IOrderedFilter
 {

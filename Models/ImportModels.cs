@@ -1,14 +1,14 @@
-namespace costmaster.Models;
+namespace QES.Models;
 
 // Màn hình Upload File (/Import): import capacity / BOM theo 2 bước Preview (dryRun) → Confirm.
 
-/// <summary>Loại file import: chỉ nhận "capacity" hoặc "bom".</summary>
+/// Loại file import: chỉ nhận "capacity" hoặc "bom".
 public static class ImportTypes
 {
     public const string Capacity = "capacity";
     public const string Bom = "bom";
 
-    /// <summary>Chuẩn hóa về "capacity" | "bom"; giá trị khác → null.</summary>
+    /// Chuẩn hóa về "capacity" | "bom"; giá trị khác → null.
     public static string? Normalize(string? type) => type?.Trim().ToLowerInvariant() switch
     {
         Capacity => Capacity,
@@ -55,7 +55,7 @@ public class BomImportResult : IImportResult
 {
     public bool DryRun { get; set; }
     public int TotalRows { get; set; }
-    /// <summary>Số item (khác nhau) có trong file.</summary>
+    /// Số item (khác nhau) có trong file.
     public int Items { get; set; }
     public MaterialItemImportCounts MaterialItems { get; set; } = new();
     public List<ImportError> Errors { get; set; } = [];
@@ -71,54 +71,54 @@ public class MaterialItemImportCounts
 
 public class ImportIndexViewModel
 {
-    /// <summary>Tab đang mở: "capacity" | "bom".</summary>
+    /// Tab đang mở: "capacity" | "bom".
     public string ActiveType { get; set; } = ImportTypes.Capacity;
     public int MaxFileSizeMB { get; set; }
 }
 
-/// <summary>Kết quả kiểm tra (dryRun) của file vừa upload.</summary>
+/// Kết quả kiểm tra (dryRun) của file vừa upload.
 public class ImportPreviewViewModel
 {
-    /// <summary>Số dòng lỗi tối đa hiển thị.</summary>
+    /// Số dòng lỗi tối đa hiển thị.
     public const int MaxErrorsShown = 500;
 
-    /// <summary>Số dòng dữ liệu tối đa hiện trong bảng xem trước (dòng lỗi luôn được hiện thêm).</summary>
+    /// Số dòng dữ liệu tối đa hiện trong bảng xem trước (dòng lỗi luôn được hiện thêm).
     public const int MaxPreviewRows = 500;
 
     public string Type { get; set; } = ImportTypes.Capacity;
     public string FileName { get; set; } = "";
-    /// <summary>Guid (định dạng "N") của file tạm; null khi file có lỗi (đã xóa file tạm).</summary>
+    /// Guid (định dạng "N") của file tạm; null khi file có lỗi (đã xóa file tạm).
     public string? Token { get; set; }
 
     public CapacityImportResult? Capacity { get; set; }
     public BomImportResult? Bom { get; set; }
 
     public List<ImportError> Errors => (Capacity as IImportResult ?? Bom)?.Errors ?? new List<ImportError>();
-    /// <summary>Số dòng dữ liệu trong file (không tính dòng tiêu đề và dòng trống).</summary>
+    /// Số dòng dữ liệu trong file (không tính dòng tiêu đề và dòng trống).
     public int TotalRows => Capacity?.TotalRows ?? Bom?.TotalRows ?? 0;
     public bool HasErrors => Errors.Count > 0;
     public string TypeLabel => ImportTypes.Label(Type);
 
     // ---------- Bảng xem trước nội dung file ----------
 
-    /// <summary>Dòng tiêu đề của file (đã trim).</summary>
+    /// Dòng tiêu đề của file (đã trim).
     public List<string> PreviewHeader { get; private set; } = [];
-    /// <summary>Các dòng dữ liệu hiện trong bảng xem trước (bỏ dòng trống).</summary>
+    /// Các dòng dữ liệu hiện trong bảng xem trước (bỏ dòng trống).
     public List<ImportPreviewRow> PreviewRows { get; private set; } = [];
-    /// <summary>Tổng số dòng dữ liệu (không trống) trong file.</summary>
+    /// Tổng số dòng dữ liệu (không trống) trong file.
     public int PreviewTotalRows { get; private set; }
 
-    /// <summary>
+    /// 
     /// Dòng tiêu đề có lỗi (hoặc file rỗng) → service dừng trước khi kiểm tra dữ liệu,
     /// nên không thể đánh dấu từng dòng là hợp lệ.
-    /// </summary>
+    /// 
     public bool RowsValidated => !Errors.Any(e => e.Row <= 1);
 
-    /// <summary>
+    /// 
     /// Nội dung file để xem trước: cùng các dòng (đọc bằng <c>ImportService.ReadFileAsync</c>) đã đưa cho bước kiểm tra,
     /// cùng cách đánh số (dòng 1 = tiêu đề) nên số dòng khớp với <see cref="ImportError.Row"/>.
     /// Hiện <see cref="MaxPreviewRows"/> dòng đầu và mọi dòng có lỗi. Gọi sau khi đã có kết quả kiểm tra.
-    /// </summary>
+    /// 
     public void LoadPreview(List<List<string>> rows)
     {
         if (rows.Count == 0) return;
@@ -141,5 +141,5 @@ public class ImportPreviewViewModel
     }
 }
 
-/// <summary>Một dòng dữ liệu của file: số dòng (như khi mở bằng Excel, dòng 1 = tiêu đề) và các ô.</summary>
+/// Một dòng dữ liệu của file: số dòng (như khi mở bằng Excel, dòng 1 = tiêu đề) và các ô.
 public record ImportPreviewRow(int RowNo, List<string> Cells);

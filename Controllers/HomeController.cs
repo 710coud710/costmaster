@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using costmaster.Helpers;
-using costmaster.Models;
+using QES.Helpers;
+using QES.Models;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 
-namespace costmaster.Controllers;
+namespace QES.Controllers;
 
-/// <summary>Trang lỗi và đổi ngôn ngữ giao diện (dùng chung cho mọi màn hình, không có service riêng).</summary>
+/// Trang lỗi và đổi ngôn ngữ giao diện (dùng chung cho mọi màn hình, không có service riêng).
 public class HomeController : AppController
 {
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
