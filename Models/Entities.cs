@@ -87,6 +87,8 @@ public class ResultCost
     public DateTime CreateAt { get; set; }
     /// Người tính.
     public string CreateBy { get; set; } = null!;
+    /// JSON dữ liệu lúc tính (<see cref="BomCalcSnapshot"/>); NULL = tính trước khi có cột.
+    public string? CalcData { get; set; }
 }
 
 /// 

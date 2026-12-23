@@ -20,9 +20,9 @@
 <div class="page-header">
     <h1>@L["Station.ListHeading"]</h1>
     <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#stationHistoryModal">
+        <!-- <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#stationHistoryModal">
             <i class="bi bi-clock-history"></i> @L["Station.PriceHistory"]
-        </button>
+        </button> -->
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#stationAddModal">
             <i class="bi bi-plus-lg"></i> @L["Station.Add"]
         </button>
@@ -39,8 +39,10 @@
                         <th>@Html.SortHeader(state, L["Station.Name"].Value, "stationName")</th>
                         <th>@Html.SortHeader(state, L["Station.Cost"].Value, "stationCost")</th>
                         <th>@Html.SortHeader(state, L["Station.CostFrom"].Value, "costFrom")</th>
+                        @* Tạm ẩn (chưa xóa): Trạng thái, Ngày tạo.
                         <th>@L["Common.Status"]</th>
                         <th>@Html.SortHeader(state, L["Station.CreatedAt"].Value, "createAt")</th>
+                        *@
                         <th class="text-end">@L["Common.Actions"]</th>
                     </tr>
                 </thead>
@@ -48,7 +50,7 @@
                     @if (Model.Items.Count == 0)
                     {
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">@L["Station.Empty"]</td>
+                            <td colspan="5" class="text-center text-muted py-4">@L["Station.Empty"]</td>
                         </tr>
                     }
                     @foreach (var s in Model.Items)
@@ -61,6 +63,7 @@
                                 @s.StationCost?.ToString("N2")
                             </td>
                             <td class="text-nowrap">@Fmt.Time(s.CostFrom)</td>
+                            @* Tạm ẩn (chưa xóa): Trạng thái, Ngày tạo.
                             <td>
                                 @if (s.IsActive)
                                 {
@@ -72,52 +75,40 @@
                                 }
                             </td>
                             <td class="text-nowrap">@Fmt.Time(s.CreateAt)</td>
-                            <td class="text-end">
-                                @* Menu "⋯": Sửa giá / Lịch sử giá / Tạm dừng hoặc Kích hoạt lại. Mã và tên không sửa được. *@
-                                <div class="dropdown station-menu">
-                                    <button type="button" class="btn btn-sm btn-light px-2" data-bs-toggle="dropdown" aria-expanded="false"
-                                            title="@L["Common.Actions"]" aria-label="@L["Common.Actions"]">
-                                        <i class="bi bi-three-dots"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end">
-                                        <li>
-                                            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#stationCostModal"
-                                                    data-id="@s.Id" data-code="@s.StationCode" data-name="@s.StationName"
-                                                    data-cost="@Fmt.Num(s.StationCost)" data-cost-text="@s.StationCost?.ToString("N2")"
-                                                    data-cost-from="@Fmt.Time(s.CostFrom)">
-                                                <i class="bi bi-pencil me-2"></i>@L["Station.EditCost"]
-                                            </button>
-                                        </li>
-                                        <li>
-                                            <button type="button" class="dropdown-item" data-bs-toggle="modal"
-                                                    data-bs-target="#stationHistoryModal" data-id="@s.Id">
-                                                <i class="bi bi-clock-history me-2"></i>@L["Station.PriceHistory"]
-                                            </button>
-                                        </li>
-                                        <li><hr class="dropdown-divider" /></li>
-                                        <li>
-                                            <form asp-action="SetActive" method="post"
-                                                  data-confirm="@(s.IsActive ? L["Station.ConfirmPause", s.StationCode] : L["Station.ConfirmResume", s.StationCode])"
-                                                  onsubmit="return confirm(this.dataset.confirm)">
-                                                <input type="hidden" name="id" value="@s.Id" />
-                                                <input type="hidden" name="active" value="@(s.IsActive ? "false" : "true")" />
-                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                                @if (s.IsActive)
-                                                {
-                                                    <button type="submit" class="dropdown-item text-warning">
-                                                        <i class="bi bi-pause-circle me-2"></i>@L["Station.Pause"]
-                                                    </button>
-                                                }
-                                                else
-                                                {
-                                                    <button type="submit" class="dropdown-item text-success">
-                                                        <i class="bi bi-play-circle me-2"></i>@L["Station.Resume"]
-                                                    </button>
-                                                }
-                                            </form>
-                                        </li>
-                                    </ul>
-                                </div>
+                            *@
+                            <td class="text-end text-nowrap">
+                                @* 2 nút: Sửa giá / Lịch sử giá. Mã và tên không sửa được. *@
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#stationCostModal"
+                                        data-id="@s.Id" data-code="@s.StationCode" data-name="@s.StationName"
+                                        data-cost="@Fmt.Num(s.StationCost)" data-cost-text="@s.StationCost?.ToString("N2")"
+                                        data-cost-from="@Fmt.Time(s.CostFrom)">
+                                    <i class="bi bi-pencil"></i> @L["Station.EditCost"]
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary ms-1" data-bs-toggle="modal"
+                                        data-bs-target="#stationHistoryModal" data-id="@s.Id">
+                                    <i class="bi bi-clock-history"></i> @L["Station.PriceHistory"]
+                                </button>
+                                @* Tạm ẩn (chưa xóa): nút Tạm dừng / Kích hoạt lại.
+                                <form asp-action="SetActive" method="post" class="d-inline"
+                                      data-confirm="@(s.IsActive ? L["Station.ConfirmPause", s.StationCode] : L["Station.ConfirmResume", s.StationCode])"
+                                      onsubmit="return confirm(this.dataset.confirm)">
+                                    <input type="hidden" name="id" value="@s.Id" />
+                                    <input type="hidden" name="active" value="@(s.IsActive ? "false" : "true")" />
+                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                    @if (s.IsActive)
+                                    {
+                                        <button type="submit" class="btn btn-sm btn-outline-warning ms-1">
+                                            <i class="bi bi-pause-circle"></i> @L["Station.Pause"]
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="submit" class="btn btn-sm btn-outline-success ms-1">
+                                            <i class="bi bi-play-circle"></i> @L["Station.Resume"]
+                                        </button>
+                                    }
+                                </form>
+                                *@
                             </td>
                         </tr>
                     }
@@ -152,7 +143,6 @@
                     <input id="addCostInput" name="StationCost" type="number" step="any" min="0" max="999999999999"
                            class="form-control" placeholder="@L["Station.CostPlaceholder"]" />
                 </div>
-                <div class="form-text mt-3">@L["Station.AddHint"]</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["Common.Cancel"]</button>
@@ -279,11 +269,6 @@
 @section Scripts {
     <script>
         (function () {
-            // Menu "⋯" nằm trong .table-responsive (overflow): dùng position fixed để menu không bị cắt ở dòng cuối.
-            document.querySelectorAll('.station-menu [data-bs-toggle="dropdown"]').forEach(function (el) {
-                new bootstrap.Dropdown(el, { popperConfig: { strategy: 'fixed' } });
-            });
-
             // Modal Thêm: mở là nhập mã ngay.
             var addModal = document.getElementById('stationAddModal');
             addModal.addEventListener('shown.bs.modal', function () { addModal.querySelector('[name="StationCode"]').focus(); });
@@ -313,7 +298,7 @@
             });
             modal.addEventListener('shown.bs.modal', function () { cost.focus(); });
 
-            // Modal Lịch sử giá: mở từ menu ⋯ → chọn sẵn trạm của dòng; nút đầu trang → giữ trạm đang chọn.
+            // Modal Lịch sử giá: nút trên dòng → chọn sẵn trạm của dòng; nút đầu trang → giữ trạm đang chọn.
             var historyModal = document.getElementById('stationHistoryModal');
             var historySelect = document.getElementById('historyStation');
             function showHistory() {

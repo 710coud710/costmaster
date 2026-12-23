@@ -2,7 +2,8 @@
 
 1. [Lịch sử giá công đoạn (`station_cost_history`)](#1-lịch-sử-giá-công-đoạn-station_cost_history--đã-làm) — đã làm, đã chạy script trên server
 2. [Refactor: MVC, giảm số file](#2-refactor-mvc-giảm-số-file--đã-xong) — đã xong
-3. [Việc còn mở](#3-việc-còn-mở)
+3. [Dữ liệu lúc tính (`results_cost.calc_data`)](#3-dữ-liệu-lúc-tính-results_costcalc_data--đã-làm) — đã làm, đã chạy script trên server
+4. [Việc còn mở](#4-việc-còn-mở)
 
 Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem trong git history (commit `0f8a207`).
 
@@ -29,7 +30,7 @@ Thiết kế bảng: [`DATABASE.md`](./DATABASE.md) 3.4. Giao diện và quy t�
 | Sửa mà giá không đổi | Không thêm dòng, thông báo "không thay đổi" | Lịch sử chỉ chứa lần đổi giá thật |
 | Sửa tên / mã | Không cho: Sửa chỉ có ô giá (`POST /Stations/EditCost`), mã và tên chỉ đọc | Yêu cầu "ko sửa tên, chỉ sửa giá" |
 | Hai lần đổi giá cùng lúc | Unique index lọc chặn, báo lỗi | Không bao giờ có 2 giá hiện hành |
-| Giá trên trang kết quả / Excel | Dòng mới nhất có `create_at` ≤ `results_cost.create_at`; không có → trống | Giống `system_config`; báo giá cũ giữ đúng giá trạm lúc tính. Không lấy "dòng đầu tiên" như `system_config`: trạm chưa có giá lúc tính thì chi phí công đoạn cũng để trống |
+| Giá trên trang kết quả / Excel | Dòng mới nhất có `create_at` ≤ `results_cost.create_at`; không có → trống. **Sau này:** đọc từ `results_cost.calc_data`, cách này chỉ còn cho kết quả cũ (mục 3) | Giống `system_config`; báo giá cũ giữ đúng giá trạm lúc tính. Không lấy "dòng đầu tiên" như `system_config`: trạm chưa có giá lúc tính thì chi phí công đoạn cũng để trống |
 | "Áp dụng từ" của giá chép từ cột cũ / giá ban đầu | `station.create_at` | Không biết giá cũ có từ lúc nào; lấy ngày tạo trạm thì mọi kết quả tính sau khi có trạm đều tìm được giá (dùng `update_at` sẽ làm báo giá cũ mất giá trạm) |
 | Giá ban đầu (23 trạm mẫu) | Chỉ trạm vừa thêm, hoặc mọi trạm khi bảng lịch sử còn trống | Chạy lại script không ghi đè giá đã đổi trên app |
 | Xem lịch sử | Modal, chỉ có ô chọn công đoạn; mới nhất trước; không lọc / sắp xếp / phân trang; trang tải sẵn lịch sử mọi trạm | Mỗi năm chỉ đổi giá 1–2 lần. Bản đầu là trang riêng `/Stations/PriceHistory` có bộ lọc + sắp xếp, đã bỏ theo yêu cầu |
@@ -188,7 +189,36 @@ QES/
 - Link / bookmark cũ tới `/Home`, `/Stations/Create`, `/Stations/Edit/{id}`, `/Items/Create` giờ trả 404.
 - `appsettings.json` đang chứa mật khẩu DB và đã commit vào git → nên chuyển sang user-secrets hoặc biến môi trường (ngoài phạm vi refactor).
 
-## 3. Việc còn mở
+## 3. Dữ liệu lúc tính (`results_cost.calc_data`) — đã làm
+
+Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.6. Quy tắc: [`spec.md`](./spec.md) 5.6, 5.7.
+
+### Mục tiêu
+
+- Khi Tính, lưu kèm mỗi item một JSON các dữ liệu dùng để tính **tại thời điểm đó**: giá nhân công, tỉ giá USD, % cộng thêm; mã, tên, giá công đoạn của mọi trạm và thời gian của item tại từng trạm; vật tư (SKU, BOM, đơn giá, thành tiền).
+- Xem lại kết quả (trang kết quả, Excel, mở từ Lịch sử tính) đọc từ JSON này, nên sau này đổi giá công đoạn / cấu hình / import lại năng lực / thêm trạm cũng không làm đổi kết quả đã tính.
+
+### Quyết định
+
+| Vấn đề | Chọn | Lý do |
+|---|---|---|
+| Nơi lưu | 1 cột `calc_data NVARCHAR(MAX) NULL` trong `results_cost` | Theo yêu cầu; ghi cùng dòng kết quả, một lần SaveChanges. Không cần bảng chi tiết |
+| Trạm lưu vào JSON | **Mọi trạm** (kể cả tạm dừng, chưa có giá), `time` = 0 nếu item không đi qua | Header trang kết quả hiện giá mọi cột trạm; ~2–3 KB / item |
+| Cột trạm trên trang kết quả | Các trạm có trong JSON của những item đang xem | Trạm thêm sau không hiện với item tính trước |
+| Kết quả cũ (`calc_data` NULL) | Không ghi bù; khi xem thì dựng lại từ lịch sử giá / cấu hình tại `create_at`, thời gian theo `wo_config` hiện tại | Không biết chắc thời gian lúc đó; giữ cách hiện cũ cho các dòng này |
+| Vật tư | Lưu, chưa hiển thị | Yêu cầu chỉ cần lưu để truy vấn lại (`OPENJSON(calc_data, '$.materials')`) |
+
+### Đã làm
+
+- [x] Script: `calc_data` trong `CREATE TABLE results_cost` + khối nâng cấp `IF COL_LENGTH(...) IS NULL ALTER TABLE ... ADD` (dòng cũ NULL).
+- [x] `ResultCost.CalcData` + map cột `calc_data`.
+- [x] `BomCalcSnapshot` / `BomCalcStation` / `BomCalcMaterial` (`Models/BomModels.cs`), JSON camelCase (`System.Text.Json`, mặc định Web).
+- [x] `BomService.CalculateAsync`: ghi JSON cho từng item lưu được; `Compute` trả thêm danh sách vật tư đã tính.
+- [x] `BomService.GetResultAsync`: cấu hình, giá trạm, thời gian, cột trạm lấy từ JSON; dòng NULL → `RebuildSnapshotsAsync` (cách cũ). Excel dùng cùng dữ liệu.
+- [x] Kiểm tra trên DB test local (20/20): JSON đủ cấu hình / 23 trạm / giá đủ số lẻ / Metal021 `null` / thời gian / vật tư; sau khi đổi giá trạm, sửa dòng lịch sử giá, nhân đôi cấu hình, đổi `wo_config`, thêm trạm → trang kết quả và file Excel **giống hệt** trước; dòng cũ NULL vẫn hiện (theo lịch sử); xem chung dòng mới + cũ; giao diện ja. Script chạy trên DB chưa có cột → thêm cột, chạy lại 2 lần không lỗi.
+- [x] 23/12/2026: đã chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`): thêm cột `calc_data` NVARCHAR(MAX) NULL; 2 dòng `results_cost` cũ để NULL; số dòng các bảng khác không đổi. Code mới đọc cột này, nên bản code cũ vẫn chạy được (không đọc cột), còn bản mới cần DB đã có cột.
+
+## 4. Việc còn mở
 
 - [ ] Công thức cột Phân loại.
 - [ ] 37 dòng `results_cost` trên server trỏ tới item đã bị xóa — chưa xóa, chờ quyết định.

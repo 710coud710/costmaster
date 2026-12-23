@@ -11,7 +11,8 @@ namespace QES.Services;
 /// 
 /// Màn hình BOM: danh sách vật tư (material_item JOIN item), nút Tính (lưu results_cost), trang kết quả và xuất Excel.
 /// Dùng chung: <see cref="PriceProductService.GetAllAsync"/> (bảng giá), <see cref="SystemConfigService.LoadAsync"/> (cấu hình),
-/// <see cref="StationService.LoadCostsAsync"/> (giá công đoạn hiện hành / lúc tính, bảng station_cost_history).
+/// <see cref="StationService.LoadCostsAsync"/> (giá công đoạn hiện hành, bảng station_cost_history).
+/// Dữ liệu lúc tính của từng item lưu ở results_cost.calc_data (<see cref="BomCalcSnapshot"/>).
 /// </>
 public class BomService(AppDbContext db, PriceProductService priceProducts, SystemConfigService configs,
     StationService stationService, IStringLocalizer<SharedResource> L)
@@ -122,14 +123,18 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
                 .ToListAsync())
             .ToLookup(w => w.ItemId);
         var costs = await stationService.LoadCostsAsync();
+        // Mọi trạm (kể cả tạm dừng) kèm giá hiện hành; chụp vào calc_data của từng item cùng thời gian của item.
         var stations = (await db.Stations.AsNoTracking()
-                .Select(s => new { s.Id, s.StationCode })
+                .OrderBy(s => s.StationCode)
+                .Select(s => new { s.Id, s.StationCode, s.StationName })
                 .ToListAsync())
-            .ToDictionary(s => s.Id, s => (s.StationCode, costs.Current(s.Id)));
+            .Select(s => new BomCalcStation(s.Id, s.StationCode, s.StationName, costs.Current(s.Id), 0))
+            .ToList();
+        var stationById = stations.ToDictionary(s => s.Id, s => (s.Code, s.Cost));
 
         // Cùng một thời điểm / người tính cho cả lượt bấm Tính.
         var now = DateTime.UtcNow;
-        // Cấu hình (giá nhân công...) có hiệu lực tại thời điểm tính; trang kết quả tra lại đúng bộ giá trị này theo create_at.
+        // Cấu hình (giá nhân công...) có hiệu lực tại thời điểm tính; lưu vào calc_data để trang kết quả hiện lại đúng giá trị này.
         var config = (await configs.LoadAsync()).At(now);
 
         // Bảng giá đọc một lần cho cả lượt tính, ngoài transaction.
@@ -140,17 +145,22 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
         foreach (var id in ids)
         {
-            var cost = Compute(materials[id].ToList(), prices, times[id].ToList(), stations, config.LaborRate, out var problems);
+            var itemTimes = times[id].ToList();
+            var cost = Compute(materials[id].ToList(), prices, itemTimes, stationById, config.LaborRate, out var problems);
             // Thiếu chi phí → không lưu, item vẫn ở trang BOM để tính sau khi bổ sung giá / thời gian.
             if (problems.Count > 0)
             {
                 warnings.Add($"{itemNo[id]}: {string.Join("; ", problems)}");
                 continue;
             }
+            var time = itemTimes.ToDictionary(t => t.StationId, t => t.Time);
+            var snapshot = new BomCalcSnapshot(config,
+                stations.Select(s => s with { Time = time.GetValueOrDefault(s.Id) }).ToList(),
+                cost.Materials);
             db.ResultCosts.Add(new ResultCost
             {
                 ItemId = id, MaterialCost = cost.Material, LaborCost = cost.Labor, ProcessCost = cost.Process,
-                CreateAt = now, CreateBy = CurrentUser.Name,
+                CreateAt = now, CreateBy = CurrentUser.Name, CalcData = snapshot.ToJson(),
             });
             saved.Add(id);
         }
@@ -191,13 +201,15 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
     ///   Trạm có thời gian &gt; 0 mà chưa có giá → để trống.
     /// - Item chưa có thời gian công đoạn → nhân công và công đoạn để trống.
     /// Mỗi tổng làm tròn đến hàng đơn vị (<see cref="RoundVnd"/>); lý do để trống trả về qua <paramref name="problems"/>.
-    /// 
-    private (decimal? Material, decimal? Labor, decimal? Process) Compute(
+    /// Materials: các vật tư đã tính được (SKU, BOM, đơn giá, thành tiền) để lưu vào calc_data.
+    ///
+    private (decimal? Material, decimal? Labor, decimal? Process, List<BomCalcMaterial> Materials) Compute(
         List<MaterialItem> materials, ILookup<string, PriceProductDto> prices,
         List<StationTime> times, Dictionary<int, (string Code, decimal? Cost)> stations, decimal laborRate,
         out List<string> problems)
     {
         var materialProblems = new List<string>();
+        var lines = new List<BomCalcMaterial>();
         decimal total = 0;
         foreach (var m in materials)
         {
@@ -215,7 +227,9 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             if (distinct.Count == 0) { materialProblems.Add(L["Bom.ProblemNoPrice", sku]); continue; }
             if (distinct.Count > 1) { materialProblems.Add(L["Bom.ProblemMultiplePrices", sku, distinct.Count]); continue; }
 
-            total += distinct[0] * m.Bom.Value;
+            var line = new BomCalcMaterial(sku, m.Bom.Value, distinct[0], distinct[0] * m.Bom.Value);
+            lines.Add(line);
+            total += line.Cost;
         }
 
         problems = [];
@@ -242,7 +256,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
                 problems.Add(L["Bom.ProblemNoStationCost", string.Join(", ", noCost)]);
         }
 
-        return (material, labor, process);
+        return (material, labor, process, lines);
     }
 
     /// 
@@ -255,51 +269,81 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
     // ==================== Trang kết quả ====================
 
+    ///
     /// Kết quả đã lưu của các item (item chưa có results_cost bị bỏ qua), theo thứ tự itemIds.
+    /// Cấu hình, giá công đoạn, thời gian và cột trạm lấy từ calc_data (dữ liệu lúc tính), không theo dữ liệu hiện tại.
+    ///
     public async Task<BomResultViewModel> GetResultAsync(IReadOnlyCollection<int> itemIds)
     {
         var ids = itemIds.Distinct().ToList();
-
-        var stations = await db.Stations.AsNoTracking()
-            .OrderBy(s => s.StationCode)
-            .Select(s => new StationColumnDto(s.Id, s.StationCode, s.StationName))
-            .ToListAsync();
-        // Giá công đoạn lúc tính của từng item (station_cost_history tại results_cost.create_at).
-        var costs = await stationService.LoadCostsAsync();
 
         var results = await (
             from r in db.ResultCosts.AsNoTracking()
             join i in db.Items.AsNoTracking() on r.ItemId equals i.Id
             where ids.Contains(r.ItemId)
-            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.CreateBy })
+            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.CreateBy, r.CalcData })
             .ToListAsync();
 
-        var times = (await db.WoConfigs.AsNoTracking()
-                .Where(w => ids.Contains(w.ItemId))
-                .Select(w => new { w.ItemId, w.StationId, w.Time })
-                .ToListAsync())
-            .ToLookup(w => w.ItemId);
+        var snapshots = results.Where(r => r.CalcData is not null)
+            .ToDictionary(r => r.ItemId, r => BomCalcSnapshot.FromJson(r.CalcData!));
+        var old = results.Where(r => r.CalcData is null).Select(r => (r.ItemId, r.CreateAt)).ToList();
+        if (old.Count > 0)
+            foreach (var (id, s) in await RebuildSnapshotsAsync(old))
+                snapshots[id] = s;
 
-        // Mỗi item hiện theo cấu hình (giá nhân công, tỉ giá, % USD) có hiệu lực lúc tính.
-        var configHistory = await configs.LoadAsync();
+        // Cột trạm = các trạm có lúc tính của những item đang xem (trạm thêm sau không hiện với item tính trước đó).
+        var stations = snapshots.Values.SelectMany(s => s.Stations)
+            .DistinctBy(s => s.Id)
+            .OrderBy(s => s.Code, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new StationColumnDto(s.Id, s.Code, s.Name))
+            .ToList();
 
         var byItem = results.ToDictionary(r => r.ItemId);
         var rows = ids.Where(byItem.ContainsKey).Select(id =>
         {
             var r = byItem[id];
+            var s = snapshots[id];
             return new BomResultRowDto
             {
                 ItemId = r.ItemId, ItemNo = r.ItemNo, DwgNo = r.DwgNo,
                 MaterialCost = r.MaterialCost, LaborCost = r.LaborCost, ProcessCost = r.ProcessCost,
                 CalculatedAt = r.CreateAt,
                 CalculatedBy = r.CreateBy,
-                Config = configHistory.At(r.CreateAt),
-                StationCosts = stations.ToDictionary(s => s.Id, s => costs.At(s.Id, r.CreateAt)),
-                Times = times[id].ToDictionary(w => w.StationId, w => w.Time),
+                Config = s.Config,
+                StationCosts = s.Stations.ToDictionary(x => x.Id, x => x.Cost),
+                Times = s.Stations.Where(x => x.Time != 0).ToDictionary(x => x.Id, x => x.Time),
             };
         }).ToList();
 
         return new BomResultViewModel { Stations = stations, Rows = rows };
+    }
+
+    ///
+    /// Item tính trước khi có cột calc_data (NULL): dựng lại dữ liệu lúc tính từ lịch sử giá công đoạn / cấu hình
+    /// tại create_at. Thời gian lấy theo wo_config hiện tại (không còn bản cũ); không có danh sách vật tư.
+    ///
+    private async Task<Dictionary<int, BomCalcSnapshot>> RebuildSnapshotsAsync(List<(int ItemId, DateTime CreateAt)> rows)
+    {
+        var ids = rows.Select(r => r.ItemId).ToList();
+        var stations = await db.Stations.AsNoTracking()
+            .Select(s => new { s.Id, s.StationCode, s.StationName })
+            .ToListAsync();
+        var costs = await stationService.LoadCostsAsync();
+        var configHistory = await configs.LoadAsync();
+        var times = (await db.WoConfigs.AsNoTracking()
+                .Where(w => ids.Contains(w.ItemId))
+                .Select(w => new { w.ItemId, w.StationId, w.Time })
+                .ToListAsync())
+            .ToLookup(w => w.ItemId);
+
+        return rows.ToDictionary(r => r.ItemId, r =>
+        {
+            var time = times[r.ItemId].ToDictionary(w => w.StationId, w => w.Time);
+            return new BomCalcSnapshot(configHistory.At(r.CreateAt),
+                stations.Select(s => new BomCalcStation(s.Id, s.StationCode, s.StationName,
+                    costs.At(s.Id, r.CreateAt), time.GetValueOrDefault(s.Id))).ToList(),
+                []);
+        });
     }
 
     // ==================== Xuất Excel ====================

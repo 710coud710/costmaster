@@ -64,7 +64,7 @@
                         <th></th>
                         <th class="price-pct" title="@mixedTitle">@L["Result.UnitPrice"]<br />@L["Result.PerMinute", laborRates]</th>
                         <th></th>
-                        @* Giá công đoạn lúc tính (station_cost_history); item tính với giá khác nhau → "a / b". Tooltip: giá đủ số lẻ. *@
+                        @* Giá công đoạn lúc tính (results_cost.calc_data); item tính với giá khác nhau → "a / b". Tooltip: giá đủ số lẻ. *@
                         @foreach (var s in Model.Stations)
                         {
                             var costs = BomResultViewModel.StationCostsOf(Model.Rows, s.Id);

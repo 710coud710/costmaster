@@ -10,7 +10,7 @@ namespace QES.Services;
 ///
 /// Màn hình Danh sách công đoạn: danh sách trạm (station), thêm, sửa giá, tạm dừng / kích hoạt lại, lịch sử giá (modal).
 /// Giá công đoạn ở bảng station_cost_history: dòng is_activate = 1 là giá hiện hành; đổi giá = thêm dòng mới, dòng cũ về 0.
-/// Dùng chung: <see cref="LoadCostsAsync"/> (BomService: giá hiện hành khi Tính, giá lúc tính trên trang kết quả / Excel).
+/// Dùng chung: <see cref="LoadCostsAsync"/> (BomService: giá hiện hành khi Tính; giá lúc tính cho kết quả cũ chưa có calc_data).
 ///
 public class StationService(AppDbContext db, IStringLocalizer<SharedResource> L)
 {

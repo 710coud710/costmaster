@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace QES.Models;
 
 // Màn hình BOM (/Bom): danh sách vật tư, nút Tính, trang kết quả (/Bom/Result), xuất Excel.
@@ -50,6 +52,25 @@ public class BomIndexViewModel
 public record BomCalcOutcome(List<int> ItemIds, List<string> Warnings);
 
 ///
+/// Dữ liệu dùng để tính một item, chụp lại lúc bấm Tính (results_cost.calc_data, JSON camelCase):
+/// cấu hình (giá nhân công, tỉ giá USD, % cộng thêm), mọi trạm (mã, tên, giá công đoạn, thời gian của item),
+/// các vật tư (SKU, BOM, đơn giá). Trang kết quả / Excel đọc lại từ đây, nên sau này đổi giá công đoạn, cấu hình,
+/// thời gian (wo_config) hay bảng giá thì kết quả đã tính vẫn hiện như lúc tính.
+///
+public record BomCalcSnapshot(PricingConfig Config, List<BomCalcStation> Stations, List<BomCalcMaterial> Materials)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+    public static BomCalcSnapshot FromJson(string json) => JsonSerializer.Deserialize<BomCalcSnapshot>(json, Json)!;
+}
+
+/// Một trạm lúc tính: giá công đoạn (VND / phút, null = chưa có giá), thời gian của item tại trạm (phút, 0 = không qua).
+public record BomCalcStation(int Id, string Code, string Name, decimal? Cost, decimal Time);
+
+/// Một vật tư lúc tính: SKU (material_no), BOM, đơn giá VND (getPriceProduct), thành tiền = Price × Bom (chưa làm tròn).
+public record BomCalcMaterial(string MaterialNo, decimal Bom, decimal Price, decimal Cost);
+
+///
 /// Một cột trạm trên trang kết quả (Metal002, Metal003...). Giá công đoạn trên header là giá lúc tính của từng item
 /// (<see cref="BomResultRowDto.StationCosts"/>, <see cref="BomResultViewModel.StationCostsOf"/>).
 ///
@@ -70,14 +91,13 @@ public class BomResultRowDto
     public DateTime CalculatedAt { get; set; }
     /// Người tính (create_by).
     public string CalculatedBy { get; set; } = null!;
-    /// Cấu hình (giá nhân công, tỉ giá, % USD) có hiệu lực lúc tính (system_config tại create_at).
+    /// Cấu hình (giá nhân công, tỉ giá, % USD) lúc tính (calc_data).
     public PricingConfig Config { get; set; } = null!;
     ///
-    /// station Id → giá công đoạn (VND / phút) có hiệu lực lúc tính (station_cost_history tại create_at);
-    /// null = trạm chưa từng có giá.
+    /// station Id → giá công đoạn (VND / phút) lúc tính (calc_data); null / không có khóa = trạm chưa có giá lúc tính.
     ///
     public Dictionary<int, decimal?> StationCosts { get; set; } = [];
-    /// station Id → time (phút) trong wo_config. Trạm item không đi qua thì không có khóa (hiển thị 0).
+    /// station Id → time (phút) lúc tính (calc_data). Trạm item không đi qua thì không có khóa (hiển thị 0).
     public Dictionary<int, decimal> Times { get; set; } = [];
     /// Σ time các trạm của item (phút).
     public decimal TotalTime => Times.Values.Sum();

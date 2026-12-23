@@ -15,7 +15,7 @@ Dữ liệu quản lý (chi tiết bảng xem [`DATABASE.md`](./DATABASE.md)):
 | Stations → Lịch sử giá (modal) | `station_cost_history`, `station` | Các lần đổi giá công đoạn và thời gian áp dụng |
 | Upload File | `item`, `wo_config`, `material_item` | Import file capacity và file BOM |
 | BOM | `material_item`, `item` | Chi tiết BOM: vật tư kèm ItemNo / DWGNo, chọn dòng + nút Tính |
-| BOM → Kết quả tính | `results_cost`, `wo_config`, `station`, `station_cost_history` | Chi phí của từng item vừa tính + thời gian tại từng trạm + giá công đoạn lúc tính |
+| BOM → Kết quả tính | `results_cost` (kèm `calc_data`) | Chi phí của từng item vừa tính + thời gian tại từng trạm + giá công đoạn, cấu hình lúc tính |
 | Lịch sử tính | `results_cost`, `item` | Tra cứu các item đã tính, mở lại bảng kết quả |
 | Price Product | store `getPriceProduct` | Tra cứu bảng giá vật tư (chỉ xem, gọi thẳng store) |
 
@@ -339,6 +339,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - **Quy tắc làm tròn** 3 chi phí trên: làm tròn **tổng** đến hàng đơn vị VND như `ROUND(x, 0)` của Excel, `.5` làm tròn ra xa số 0 (74,920.62 → 74,921; 74,920.5 → 74,921). Làm tròn trước khi lưu `results_cost` (hàm `BomService.RoundVnd`).
 - Thành công → thông báo "Đã tính và lưu N item." (có item không lưu được thì thêm "Chưa lưu (thiếu chi phí, vẫn ở trang BOM): …") và chuyển sang trang kết quả `GET /Bom/Result?itemIds=...` của các item đã lưu (Post / Redirect / Get). Lỗi → quay lại đúng URL đang xem kèm thông báo lỗi. `returnUrl` không phải URL nội bộ → về `/Bom`.
 - Hai lần Tính cùng lúc cho cùng item (vi phạm UNIQUE) → rollback, báo "Item vừa được tính ở thao tác khác...".
+- **Lưu dữ liệu lúc tính** (`results_cost.calc_data`, JSON, cùng dòng kết quả): cấu hình (giá nhân công, tỉ giá USD, % cộng thêm) tại thời điểm bấm Tính; **mọi trạm** với mã, tên, giá công đoạn hiện hành (đủ số lẻ, `null` = chưa có giá) và thời gian của item tại trạm (0 = không đi qua); các vật tư với SKU, BOM, đơn giá VND, thành tiền. Định dạng: DATABASE.md 3.6. Trang kết quả / Excel đọc lại từ đây (5.7).
 
 ### 5.7. Kết quả tính — `/Bom/Result?itemIds=...`
 
@@ -354,11 +355,13 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 
 **2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Giá bán kinh doanh** (sheet "Tỉ giá") — cùng cột Item / Item Name (DWG No) / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `PricingConfig.UsdOf` cho web và Excel.
 
-**Cấu hình lúc tính:** giá nhân công ("Đơn giá …/phút"), tỉ giá và "+…%" trên trang kết quả / Excel là giá trị `system_config` có hiệu lực tại `results_cost.create_at` của từng item (5.10), nên đổi cấu hình sau đó không làm đổi báo giá cũ. Xem cùng lúc các item tính trước / sau một lần đổi cấu hình → ô header ghi các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "1 USD = 26,266 / 26,500 VND", "+5% / +6%"), rê chuột thấy ghi chú; giá từng dòng vẫn tính theo cấu hình riêng của item.
+**Dữ liệu lúc tính:** cấu hình, giá công đoạn, thời gian từng trạm và danh sách cột trạm trên trang kết quả / Excel lấy từ `results_cost.calc_data` của từng item (chụp lúc bấm Tính, 5.6), **không** theo dữ liệu hiện tại: sau đó đổi giá công đoạn, đổi cấu hình, import lại năng lực (`wo_config`) hay thêm trạm thì kết quả đã tính vẫn xem lại / xuất Excel lại đúng như lúc tính. Cột trạm = các trạm có lúc tính của những item đang xem (trạm thêm sau không hiện với item tính trước đó; xem cùng item tính sau → cột đó của item cũ ghi 0). Kết quả tính trước khi có `calc_data` (NULL): dựng lại giá / cấu hình theo thời điểm `results_cost.create_at` (lịch sử giá 5.4, cấu hình 5.10), thời gian theo `wo_config` hiện tại, cột trạm = các trạm hiện có.
 
-**Giá công đoạn lúc tính:** giá trên header mỗi cột Metal (web và Excel) là giá có hiệu lực tại `results_cost.create_at`: dòng `station_cost_history` mới nhất của trạm có `create_at` ≤ thời điểm tính, kể cả dòng đã về `is_activate = 0` (xem Lịch sử giá, 5.4). Trạm chưa có giá lúc tính (giá đầu tiên đặt sau đó, hoặc chưa từng có giá) → trống, khớp với chi phí công đoạn để trống lúc tính. Xem cùng lúc các item tính trước / sau một lần đổi giá → ô ghi các giá theo thứ tự thời điểm tính, ngăn bằng " / " (như cấu hình ở trên).
+**Cấu hình lúc tính:** giá nhân công ("Đơn giá …/phút"), tỉ giá và "+…%" trên trang kết quả / Excel là giá trị lúc tính của từng item (xem trên), nên đổi cấu hình sau đó không làm đổi báo giá cũ. Xem cùng lúc các item tính trước / sau một lần đổi cấu hình → ô header ghi các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "1 USD = 26,266 / 26,500 VND", "+5% / +6%"), rê chuột thấy ghi chú; giá từng dòng vẫn tính theo cấu hình riêng của item.
 
-> 3 chi phí là số **đã lưu lúc tính** (cố định), giá trạm trên header là **giá lúc tính** (xem trên), còn thời gian từng trạm (`wo_config`) là dữ liệu **hiện tại**. Import lại năng lực sau khi tính → cột Metal / Total có thể không còn khớp với chi phí đã lưu. Muốn cố định hẳn: thêm bảng chi tiết lưu thời gian lúc tính (xem 11). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
+**Giá công đoạn lúc tính:** giá trên header mỗi cột Metal (web và Excel) là giá của trạm lúc tính (`calc_data`, xem trên). Trạm chưa có giá lúc tính → trống, khớp với chi phí công đoạn để trống lúc tính. Xem cùng lúc các item tính trước / sau một lần đổi giá → ô ghi các giá theo thứ tự thời điểm tính, ngăn bằng " / " (như cấu hình ở trên).
+
+> 3 chi phí, giá trạm, cấu hình và thời gian từng trạm đều là dữ liệu **lúc tính** (cố định), nên cột Metal / Total luôn khớp với chi phí đã lưu (trừ kết quả cũ chưa có `calc_data`: thời gian lấy theo `wo_config` hiện tại). Bảng có viền, cuộn ngang, cột Item được ghim bên trái khi cuộn.
 
 Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột Giá gốc; % trên 5 cột đơn giá; "Đơn giá 1,916/phút" trên Chi phí nhân công (giá nhân công lúc tính, xem trên); giá công đoạn lúc tính (2 số lẻ, trống nếu chưa có giá, xem trên) trên mỗi cột Metal; còn lại để trống. Dòng dưới là tên cột:
 
@@ -407,7 +410,7 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 | Cộng thêm khi quy đổi USD, % (`usd_markup`) | 5 | USD = ROUND(VND / tỉ giá × (1 + % / 100), 2); header "+…%" (5.7) | 0 – 100 |
 
 - Form 3 ô số, bắt buộc; sai / trống → báo lỗi tiếng Việt dưới ô (cả phía trình duyệt lẫn server), không ghi gì. Lưu: chỉ ghi **giá trị có thay đổi** → "Đã cập nhật N giá trị, áp dụng cho các lần Tính từ bây giờ."; không đổi gì → "Không có thay đổi." (Post / Redirect / Get).
-- **Không sửa / xóa dòng:** mỗi lần đổi thêm 1 dòng mới (cùng thời điểm, người sửa = người dùng hiện tại, tạm `admin`). Giá trị hiện hành = dòng mới nhất của mỗi key. Kết quả tính dùng giá trị có hiệu lực **lúc tính** (dòng mới nhất có `create_at` ≤ `results_cost.create_at`; kết quả tính trước khi có bảng → giá trị ban đầu), nên báo giá cũ xem lại / xuất Excel lại vẫn ra đúng số đã gửi.
+- **Không sửa / xóa dòng:** mỗi lần đổi thêm 1 dòng mới (cùng thời điểm, người sửa = người dùng hiện tại, tạm `admin`). Giá trị hiện hành = dòng mới nhất của mỗi key. Nút Tính dùng giá trị hiện hành và chép vào `results_cost.calc_data` (5.6), nên báo giá cũ xem lại / xuất Excel lại vẫn ra đúng số đã gửi (kết quả cũ chưa có `calc_data`: dòng mới nhất có `create_at` ≤ `results_cost.create_at`; tính trước khi có bảng → giá trị ban đầu).
 - Bảng **Lịch sử thay đổi** bên dưới form: Thời điểm (giờ VN), Cấu hình, Giá trị, Người sửa — mới nhất trên cùng.
 - Tỉ lệ đơn giá theo Lot (100 / 97.5 / 97.5 / 95 / 95 %) **chưa** đưa vào cấu hình, vẫn khai báo ở `BomResultViewModel.PriceTiers`.
 - Chưa có đăng nhập nên ai mở được app cũng sửa được (như trang Stations).
@@ -437,7 +440,7 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 |---|---|
 | `item` | `Item_no` bắt buộc, ≤ 50 ký tự, **duy nhất**; `dwg_no` ≤ 50; `description` ≤ 255 |
 | `material_item` | Item phải tồn tại; `material_no` bắt buộc, ≤ 50 ký tự; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` để trống được, hoặc là số ≥ 0, tối đa 6 chữ số thập phân, ≤ 999999999999.999999 |
-| `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); `create_by` = người tính (tạm thời `admin`) |
+| `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); `create_by` = người tính (tạm thời `admin`); `calc_data` = JSON dữ liệu lúc tính (5.6), ghi cùng lúc, không sửa |
 | `system_config` | Chỉ ghi qua trang Cấu hình (5.10): thêm dòng, không sửa / xóa; `labor_rate`, `usd_rate` > 0; `usd_markup` 0 – 100 (%); giá trị làm tròn 6 chữ số thập phân |
 | `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**, không đổi sau khi tạo; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
 | `station_cost_history` | Chỉ ghi qua trang Stations (Thêm có giá, Sửa đổi giá — 5.4); trạm phải tồn tại; `station_cost` bắt buộc, 0 – 999999999999, tối đa 16 chữ số thập phân (lưu đủ, không làm tròn); mỗi trạm **tối đa 1 dòng `is_activate = 1`**; không sửa giá trị / thời điểm, không xóa — chỉ đổi `is_activate` 1 → 0 khi có giá mới; `create_by` = người sửa (tạm thời `admin`) |
@@ -652,7 +655,7 @@ Triển khai IIS:
 - Màn hình QuoteEstimate (tính giá thành từ thời gian công đoạn và vật tư).
 - Công thức cột Phân loại trên trang kết quả tính BOM.
 - Đăng nhập & phân quyền (Windows Authentication hoặc tài khoản riêng). Khi có: thay hằng số `CurrentUser.Name` (`Models/Common.cs`) bằng người đăng nhập để `results_cost.create_by`, `system_config.create_by`, `station_cost_history.create_by` lấy đúng người.
-- Cố định hẳn bảng kết quả trong Lịch sử: giá trạm đã hiện theo lúc tính (`station_cost_history`); còn thời gian công đoạn — thêm bảng chi tiết (vd. `results_cost_station`: item, trạm, thời gian lúc tính) để cột Metal / Total không đổi khi import lại năng lực.
+- Hiện chi tiết vật tư lúc tính (`calc_data.materials`: SKU, BOM, đơn giá, thành tiền) trên trang kết quả nếu cần — hiện chỉ lưu, chưa hiển thị.
 - Đặt giá công đoạn áp dụng từ một ngày trong tương lai (hiện giá mới áp dụng ngay khi lưu): cần thêm cột ngày áp dụng, và "giá hiện hành" không còn đơn giản là dòng `is_activate = 1`.
 - Khi cần nhiều trạng thái cho kết quả (đang duyệt / đã báo giá...): thêm cột `status` vào `results_cost` (hoặc bảng báo giá), không đặt cờ vào `item`.
 - Tìm kiếm `LIKE '%x%'` ở BOM / Lịch sử không dùng được index; dữ liệu rất lớn mà chậm thì chuyển sang tìm theo tiền tố hoặc Full-Text Search.

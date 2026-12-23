@@ -79,6 +79,7 @@ erDiagram
         decimal process_cost
         datetime create_at
         nvarchar create_by
+        nvarchar calc_data
     }
 
     system_config {
@@ -90,7 +91,7 @@ erDiagram
     }
 ```
 
-> `system_config` không có quan hệ qua cột ID: kết quả tính tra giá trị cấu hình **theo thời điểm** (`system_config.create_at` ≤ `results_cost.create_at`), xem 3.7. Giá công đoạn tra theo cách tương tự trong `station_cost_history`, xem 3.4.
+> `system_config` không có quan hệ qua cột ID. Giá trị lúc tính (cấu hình, giá công đoạn, thời gian từng trạm, đơn giá vật tư) được chép vào `results_cost.calc_data` (JSON) khi bấm Tính, xem 3.6. Chỉ kết quả tính trước khi có cột này mới tra lại **theo thời điểm** trong `system_config` / `station_cost_history` (3.7, 3.4).
 
 ## 3. Chi tiết các bảng
 
@@ -154,7 +155,7 @@ erDiagram
 >
 > **Thời gian áp dụng** của một dòng: từ `create_at` của nó đến `create_at` của dòng kế tiếp cùng trạm; dòng `is_activate = 1` áp dụng đến nay. Không có cột ngày kết thúc riêng.
 >
-> **Giá lúc tính:** nút Tính dùng giá hiện hành (`is_activate = 1`). Trang kết quả / Excel hiện giá có hiệu lực tại `results_cost.create_at`: dòng mới nhất của trạm có `create_at` ≤ `results_cost.create_at` (kể cả dòng đã về `is_activate = 0`); không có dòng nào như vậy (trạm chưa có giá lúc tính) → trống. Nhờ đó đổi giá không làm đổi báo giá cũ (giống `system_config`, 3.7).
+> **Giá lúc tính:** nút Tính dùng giá hiện hành (`is_activate = 1`) và chép giá của mọi trạm vào `results_cost.calc_data` (3.6); trang kết quả / Excel đọc giá từ đó, nên đổi giá không làm đổi báo giá cũ. Kết quả tính trước khi có `calc_data` (NULL): tra giá có hiệu lực tại `results_cost.create_at` — dòng mới nhất của trạm có `create_at` ≤ `results_cost.create_at` (kể cả dòng đã về `is_activate = 0`); không có dòng nào như vậy (trạm chưa có giá lúc tính) → trống.
 >
 > **Xem lịch sử** (`spec.md` 5.4, modal Lịch sử giá): các dòng của một trạm, mới nhất trước. Chênh lệch / "Áp dụng đến" tính từ dòng liền trước / kế tiếp cùng trạm theo `Id` (cùng thứ tự với `create_at`, vì dòng chỉ được thêm).
 >
@@ -182,12 +183,29 @@ erDiagram
 | `process_cost` | DECIMAL(18,2) | | Có | Chi phí công đoạn (VND) |
 | `create_at` | DATETIME | INDEX | Không | Thời điểm tính (UTC). Index `IX_results_cost_create_at` cho Lịch sử tính |
 | `create_by` | NVARCHAR(100) | | Không | Người tính, mặc định `'admin'` (chưa có đăng nhập) |
+| `calc_data` | NVARCHAR(MAX) | | Có | Dữ liệu dùng để tính, chụp lại lúc bấm Tính (JSON, xem dưới). NULL = tính trước khi có cột |
 
 > Ghi bởi nút **Tính** trên trang BOM (`spec.md` mục 5.6, 5.7). **Mỗi item chỉ tính 1 lần, kết quả cố định**: không có `update_at`, không sửa / xóa trên app. Chỉ lưu item đủ cả 3 chi phí, nên các cột chi phí thực tế luôn có giá trị (cột vẫn cho NULL để giữ tương thích).
 >
+> **`calc_data` — dữ liệu lúc tính (JSON, tên thuộc tính camelCase):** ghi cùng lúc với dòng kết quả, không sửa sau đó. Trang kết quả / Excel / Lịch sử tính đọc cấu hình, giá công đoạn, thời gian và danh sách cột trạm từ đây, nên sau này đổi giá công đoạn, cấu hình, import lại năng lực (`wo_config`) hay bảng giá vật tư thì kết quả đã tính vẫn xem lại đúng như lúc tính. Khoảng 2–3 KB / item.
+>
+> ```json
+> {
+>   "config":    { "laborRate": 1916.000000, "usdRate": 26266.000000, "usdMarkupPercent": 5.000000 },
+>   "stations":  [ { "id": 1, "code": "Metal002", "name": "Laser Cutting", "cost": 39079.0139200000000000, "time": 4.5083 }, … ],
+>   "materials": [ { "materialNo": "SKU-1", "bom": 2.5, "price": 12345.6789, "cost": 30864.19725 }, … ]
+> }
+> ```
+>
+> - `config`: giá nhân công (VND / phút), tỉ giá (VND / 1 USD), % cộng thêm khi quy đổi USD có hiệu lực lúc tính (`system_config`, 3.7).
+> - `stations`: **mọi trạm** lúc tính (kể cả tạm dừng), sắp theo mã: `cost` = giá công đoạn hiện hành lúc tính (đủ số lẻ, `null` = chưa có giá), `time` = thời gian của item tại trạm (phút, `0` = không đi qua).
+> - `materials`: các vật tư của item: `materialNo` (SKU), `bom`, `price` = đơn giá VND từ `getPriceProduct`, `cost` = `price` × `bom` (chưa làm tròn; `material_cost` = tổng làm tròn).
+> - Đọc bằng SQL khi cần: `JSON_VALUE(calc_data, '$.config.laborRate')`, `OPENJSON(calc_data, '$.stations')`.
+> - Dòng `calc_data` NULL (tính trước khi có cột): trang kết quả dựng lại từ lịch sử giá (3.4) / cấu hình (3.7) tại `create_at` và thời gian `wo_config` hiện tại.
+>
 > **Đánh dấu "đã tính" không dùng cột trong `item`:** trang BOM ẩn item đã tính bằng `NOT EXISTS (SELECT 1 FROM results_cost WHERE item_id = …)`, dùng unique index `UQ_results_cost_item` (index seek cho mỗi dòng). Cách này nhanh tương đương một cột cờ trong `item` kể cả khi dữ liệu lớn, mà không phải ghi 2 nơi và không lo cờ lệch với dữ liệu thật.
 >
-> Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`.
+> Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`, thêm `calc_data` (dòng cũ để NULL).
 
 ### 3.7. `system_config` — Cấu hình tính giá
 
@@ -201,7 +219,7 @@ erDiagram
 
 > **Không sửa / xóa dòng:** mỗi lần đổi giá trị trên trang Cấu hình (`spec.md` mục 5.10) thêm 1 dòng mới, chỉ cho key có thay đổi. Giá trị **hiện hành** = dòng mới nhất của mỗi `config_key` (cùng `create_at` thì `Id` lớn hơn).
 >
-> **Giá trị lúc tính:** một kết quả trong `results_cost` dùng dòng mới nhất có `create_at` ≤ `results_cost.create_at`; kết quả tính trước dòng đầu tiên (trước khi có bảng) dùng dòng đầu tiên (giá trị ban đầu). Nhờ đó đổi cấu hình không làm đổi báo giá cũ, và không cần thêm cột vào `results_cost`.
+> **Giá trị lúc tính:** nút Tính dùng giá trị hiện hành và chép vào `results_cost.calc_data` (3.6), nên đổi cấu hình không làm đổi báo giá cũ. Kết quả tính trước khi có `calc_data` (NULL) tra dòng mới nhất có `create_at` ≤ `results_cost.create_at`; tính trước dòng đầu tiên (trước khi có bảng) → dòng đầu tiên (giá trị ban đầu).
 >
 > Script tạo bảng kèm 3 dòng ban đầu: `labor_rate` = 1916, `usd_rate` = 26266, `usd_markup` = 5 (chỉ thêm key chưa có, chạy lại không ghi thêm).
 

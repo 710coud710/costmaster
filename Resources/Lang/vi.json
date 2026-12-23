@@ -326,7 +326,6 @@
     "CostPlaceholder": "Để trống nếu chưa có giá",
     "NotFoundById": "Station với id = {0} không tồn tại.",
     "Add": "Thêm công đoạn",
-    "AddHint": "Mã và tên công đoạn không sửa được sau khi thêm. Công đoạn mới ở trạng thái Hoạt động: file capacity phải có cột theo mã này.",
     "Pause": "Tạm dừng",
     "Resume": "Kích hoạt lại",
     "ConfirmPause": "Tạm dừng công đoạn '{0}'?\nItem không thêm mới được công đoạn này; file capacity không bắt buộc cột này.",

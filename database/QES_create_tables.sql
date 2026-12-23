@@ -115,6 +115,7 @@ CREATE TABLE dbo.results_cost (
     process_cost  DECIMAL(18,2) NULL,       -- Chi phí công đoạn (VND)
     create_at     DATETIME      NOT NULL CONSTRAINT DF_results_cost_create_at DEFAULT GETUTCDATE(),
     create_by     NVARCHAR(100) NOT NULL CONSTRAINT DF_results_cost_create_by DEFAULT N'admin', -- người tính
+    calc_data     NVARCHAR(MAX) NULL,       -- JSON dữ liệu lúc tính (cấu hình, giá công đoạn + thời gian từng trạm, vật tư + đơn giá)
     CONSTRAINT UQ_results_cost_item UNIQUE (item_id)
 );
 GO
@@ -127,6 +128,11 @@ IF COL_LENGTH('dbo.results_cost', 'create_by') IS NULL
     ALTER TABLE dbo.results_cost ADD create_by NVARCHAR(100) NOT NULL
         CONSTRAINT DF_results_cost_create_by DEFAULT N'admin';
 GO
+-- Dữ liệu lúc tính (JSON) để xem lại kết quả đúng như lúc tính dù sau đó đổi giá / cấu hình / thời gian.
+-- Dòng tính trước khi có cột để NULL: trang kết quả dựng lại từ lịch sử giá công đoạn / cấu hình.
+IF COL_LENGTH('dbo.results_cost', 'calc_data') IS NULL
+    ALTER TABLE dbo.results_cost ADD calc_data NVARCHAR(MAX) NULL;
+GO
 -- Lịch sử tính sắp xếp / lọc theo ngày tính.
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_results_cost_create_at' AND object_id = OBJECT_ID('dbo.results_cost'))
     CREATE INDEX IX_results_cost_create_at ON dbo.results_cost (create_at);
@@ -134,7 +140,7 @@ GO
 
 -- Cấu hình tính giá: giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD (trang Cấu hình).
 -- Không sửa / xóa dòng: mỗi lần đổi giá trị thêm 1 dòng mới. Giá trị hiện hành = dòng mới nhất của config_key;
--- kết quả tính dùng dòng mới nhất có create_at <= results_cost.create_at (giá trị lúc tính).
+-- giá trị lúc tính được chép vào results_cost.calc_data (kết quả cũ chưa có calc_data: dòng mới nhất có create_at <= results_cost.create_at).
 IF OBJECT_ID('dbo.system_config') IS NULL
 CREATE TABLE dbo.system_config (
     Id           INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_system_config PRIMARY KEY,
