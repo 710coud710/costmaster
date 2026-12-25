@@ -9,6 +9,10 @@ public class ItemDto
 {
     public int Id { get; set; }
     public string ItemNo { get; set; } = null!;
+    /// Phiên bản của mã item (1, 2, ...).
+    public int Revision { get; set; }
+    /// Đã tính (có results_cost): chỉ xem, không sửa / xóa item, công đoạn, vật tư.
+    public bool Calculated { get; set; }
     public string? DwgNo { get; set; }
     public string? Description { get; set; }
     public DateTime CreateAt { get; set; }
@@ -88,6 +92,9 @@ public class ItemFormModel
 {
     public int Id { get; set; }
 
+    /// Chỉ để hiển thị (phiên bản ≥ 2 không đổi được Item No); server không đọc giá trị gửi lên.
+    public int Revision { get; set; } = 1;
+
     [Display(Name = "Field.ItemNo")]
     [Required(ErrorMessage = "Validation.Required")]
     [StringLength(50, ErrorMessage = "Validation.MaxLength")]
@@ -103,7 +110,7 @@ public class ItemFormModel
 
     public static ItemFormModel From(ItemDto d) => new()
     {
-        Id = d.Id, ItemNo = d.ItemNo, DwgNo = d.DwgNo, Description = d.Description,
+        Id = d.Id, Revision = d.Revision, ItemNo = d.ItemNo, DwgNo = d.DwgNo, Description = d.Description,
     };
 }
 

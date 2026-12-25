@@ -6,12 +6,12 @@ Database gồm 7 bảng, quản lý **sản phẩm (item)**, **vật tư cấu t
 
 | Bảng | Mô tả |
 |---|---|
-| `item` | Danh mục sản phẩm / chi tiết (mã hàng, số bản vẽ) |
+| `item` | Danh mục sản phẩm / chi tiết (mã hàng, số bản vẽ); một mã hàng có thể có nhiều phiên bản (`revision`) |
 | `material_item` | Vật tư / nguyên liệu cấu thành nên một item (BOM) |
 | `station` | Danh mục trạm / công đoạn sản xuất |
 | `station_cost_history` | Giá công đoạn của từng trạm, lưu cả lịch sử thay đổi; dòng `is_activate = 1` là giá đang áp dụng |
 | `wo_config` | Cấu hình thời gian gia công của một item tại một station |
-| `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item chỉ tính 1 lần, kết quả cố định |
+| `results_cost` | Kết quả tính chi phí của một item (trang BOM → nút Tính), mỗi item (phiên bản) chỉ tính 1 lần, kết quả cố định |
 | `system_config` | Cấu hình tính giá (giá nhân công, tỉ giá USD, % cộng thêm khi quy đổi USD), lưu cả lịch sử thay đổi |
 
 ## 2. Sơ đồ quan hệ (ERD)
@@ -27,6 +27,7 @@ erDiagram
     item {
         int Id PK
         nvarchar Item_no
+        int revision
         nvarchar dwg_no
         nvarchar description
         datetime update_at
@@ -104,11 +105,18 @@ erDiagram
 | Cột | Kiểu dữ liệu | Khóa | Null | Mô tả |
 |---|---|---|---|---|
 | `Id` | INT IDENTITY | PK | Không | Khóa chính |
-| `Item_no` | NVARCHAR(50) | UNIQUE | Không | Mã sản phẩm |
+| `Item_no` | NVARCHAR(50) | UNIQUE (`Item_no`, `revision`) | Không | Mã sản phẩm |
+| `revision` | INT | | Không | Phiên bản của mã sản phẩm: 1, 2, ... Mặc định 1 |
 | `dwg_no` | NVARCHAR(50) | | Có | Số bản vẽ (drawing number) |
 | `description` | NVARCHAR(255) | | Có | Mô tả sản phẩm |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
+
+> **Nhiều phiên bản cho một mã** (`spec.md` 6.6): mỗi phiên bản là **một dòng `item` riêng** (Id riêng), có vật tư (`material_item`), công đoạn (`wo_config`) và kết quả tính (`results_cost`) riêng. Phiên bản đã tính (có dòng `results_cost`) **cố định**: không sửa / xóa trên app. Upload lại file capacity / BOM có mã đó → so với **phiên bản mới nhất**: chưa tính thì sửa tại chỗ (nếu khác), đã tính thì thêm phiên bản `revision + 1` (kể cả khi file không đổi gì, để tính lại theo giá hiện tại). Nên mỗi mã có tối đa **1 phiên bản chưa tính**, và đó là phiên bản mới nhất. Không có cột cờ "đã tính" hay "mới nhất": tra bằng `results_cost` và `MAX(revision)`.
+>
+> Ràng buộc `UQ_item_Item_no_revision` (`Item_no`, `revision`): hai lần upload cùng lúc cùng tạo một phiên bản mới thì một lần bị chặn (rollback, không ghi gì).
+>
+> **Nâng cấp DB cũ (script):** thêm cột `revision` (mặc định 1 → mọi item đang có là phiên bản 1), thêm `UQ_item_Item_no_revision`, rồi bỏ ràng buộc / unique index cũ chỉ trên `Item_no` (`UQ_item_Item_no`, hay `IX_item_Item_no` nếu DB tạo theo kiểu EF). Code mới đọc cột `revision` nên phải chạy script trước khi chép code mới; code cũ vẫn chạy được trên DB đã nâng cấp cho đến khi có phiên bản 2.
 
 ### 3.2. `material_item` — Vật tư của sản phẩm
 
@@ -203,7 +211,7 @@ erDiagram
 > - Đọc bằng SQL khi cần: `JSON_VALUE(calc_data, '$.config.laborRate')`, `OPENJSON(calc_data, '$.stations')`.
 > - Dòng `calc_data` NULL (tính trước khi có cột): trang kết quả dựng lại từ lịch sử giá (3.4) / cấu hình (3.7) tại `create_at` và thời gian `wo_config` hiện tại.
 >
-> **Đánh dấu "đã tính" không dùng cột trong `item`:** trang BOM ẩn item đã tính bằng `NOT EXISTS (SELECT 1 FROM results_cost WHERE item_id = …)`, dùng unique index `UQ_results_cost_item` (index seek cho mỗi dòng). Cách này nhanh tương đương một cột cờ trong `item` kể cả khi dữ liệu lớn, mà không phải ghi 2 nơi và không lo cờ lệch với dữ liệu thật.
+> **Đánh dấu "đã tính" không dùng cột trong `item`:** trang BOM ẩn item đã tính bằng `NOT EXISTS (SELECT 1 FROM results_cost WHERE item_id = …)`, dùng unique index `UQ_results_cost_item` (index seek cho mỗi dòng). Cách này nhanh tương đương một cột cờ trong `item` kể cả khi dữ liệu lớn, mà không phải ghi 2 nơi và không lo cờ lệch với dữ liệu thật. Cùng cách tra đó dùng để **khóa** item đã tính (trang Products chỉ xem) và để upload lại tạo phiên bản mới (3.1).
 >
 > Nâng cấp DB cũ (script): xóa cột `update_at`, thêm `create_by` (dòng cũ nhận `'admin'`), thêm `IX_results_cost_create_at`, thêm `calc_data` (dòng cũ để NULL).
 
@@ -233,6 +241,8 @@ erDiagram
 | `station.Id` → `station_cost_history.station_id` | 1 – N | Một trạm có nhiều lần đổi giá, tối đa 1 dòng đang áp dụng (`is_activate = 1`) |
 | `item.Id` → `results_cost.item_id` | 1 – 0..1 | Một item có tối đa một kết quả tính |
 
+`item.Id` là một **phiên bản** của mã hàng (3.1): vật tư, công đoạn, kết quả tính gắn với phiên bản, không gắn với mã. Phiên bản mới được tạo kèm bản chép vật tư / công đoạn của phiên bản trước (phần file không có).
+
 `wo_config` đóng vai trò **bảng trung gian** cho quan hệ N – N giữa `item` và `station`, kèm thêm thông tin `time`.
 
 - Item **có đi qua** trạm ⇔ có bản ghi `wo_config` cho cặp (`item_id`, `station_id`) với `time > 0`.
@@ -248,7 +258,7 @@ Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`
 
 | Cột trong file | Cột trong database |
 |---|---|
-| `item_no` | `item.Item_no` (khóa để tìm / tạo item) |
+| `item_no` | `item.Item_no` (khóa để tìm phiên bản mới nhất / tạo item / tạo phiên bản mới, xem 3.1) |
 | `dwg_no` | `item.dwg_no` |
 | Mỗi cột trạm (`Metal002` … `Metal024`) | Tên cột = `station.station_code`; giá trị ô = `wo_config.time` (phút) |
 | `no`, `name`, `total_h`, `classify` | Không lưu |
@@ -263,7 +273,7 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – m�
 
 | Cột trong file | Cột trong database |
 |---|---|
-| `item_no` (+ `dwg_no` để đối chiếu) | Tra `item.Id` → `material_item.Item_id` |
+| `item_no` (+ `dwg_no` để đối chiếu) | Tra phiên bản mới nhất của mã → `material_item.Item_id` (phiên bản đó đã tính → phiên bản mới, xem 3.1) |
 | `material_item` | `material_item.material_no` |
 | `weight` | `material_item.weight` |
 | `bom` | `material_item.bom` |
@@ -271,7 +281,7 @@ Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – m�
 
 ## 6. Ghi chú
 
-- Đã có: UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính (đồng thời dùng để lọc item chưa tính ở trang BOM); INDEX `IX_results_cost_create_at` cho Lịch sử tính.
+- Đã có: UNIQUE `UQ_item_Item_no_revision` (`Item_no`, `revision`) — mỗi mã hàng không có 2 dòng cùng phiên bản (thay cho `UQ_item_Item_no` cũ); UNIQUE `UQ_wo_config_item_station` (`item_id`, `station_id`) — mỗi item chỉ có một cấu hình tại một trạm; UNIQUE `UQ_material_item_item_material` (`Item_id`, `material_no`); UNIQUE `UQ_results_cost_item` (`item_id`) — mỗi item một kết quả tính (đồng thời dùng để lọc item chưa tính ở trang BOM); INDEX `IX_results_cost_create_at` cho Lịch sử tính.
 - `station_cost_history`: UNIQUE lọc `UQ_station_cost_history_active` (`station_id`) WHERE `is_activate = 1` — mỗi trạm tối đa 1 giá đang áp dụng, hai lần đổi giá cùng lúc thì một lần bị chặn; INDEX `IX_station_cost_history_station_create_at` (`station_id`, `create_at`) cho tra giá lúc tính và modal Lịch sử giá.
 - Nên thống nhất cách đặt tên cột (hiện có cả `Item_id` và `item_id`, `Id` và `Item_no`) — ví dụ dùng toàn bộ snake_case chữ thường.
 - Đã có index cho các cột ID tham chiếu: `IX_material_item_Item_id`, `IX_wo_config_station_id`; `wo_config.item_id` dùng index của ràng buộc `UQ_wo_config_item_station`.

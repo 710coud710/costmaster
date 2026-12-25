@@ -13,6 +13,9 @@ public abstract class BaseEntity
 public class Item : BaseEntity
 {
     public string ItemNo { get; set; } = null!;
+    /// Phiên bản của mã item (1, 2, ...), (ItemNo, Revision) duy nhất. Item đã tính (có results_cost) không sửa nữa:
+    /// upload lại mã đó → phiên bản mới. Upload luôn ghi vào phiên bản mới nhất.
+    public int Revision { get; set; } = 1;
     public string? DwgNo { get; set; }
     public string? Description { get; set; }
 }

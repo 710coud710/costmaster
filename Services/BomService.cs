@@ -24,13 +24,14 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
     {
         // Nguồn chính là material_item; item chỉ JOIN vào để hiện ItemNo / DWGNo.
         // Item đã tính (có results_cost) không hiện nữa: NOT EXISTS, dùng unique index UQ_results_cost_item.
+        // Mỗi mã item chỉ phiên bản mới nhất có thể chưa tính (ImportService), nên mỗi mã hiện tối đa 1 phiên bản.
         var query =
             from m in db.MaterialItems.AsNoTracking()
             join i in db.Items.AsNoTracking() on m.ItemId equals i.Id
             where !db.ResultCosts.Any(r => r.ItemId == m.ItemId)
             select new BomRowDto
             {
-                ItemId = i.Id, ItemNo = i.ItemNo, DwgNo = i.DwgNo,
+                ItemId = i.Id, ItemNo = i.ItemNo, Revision = i.Revision, DwgNo = i.DwgNo,
                 MaterialItemId = m.Id, MaterialNo = m.MaterialNo, Weight = m.Weight, Bom = m.Bom,
             };
 
@@ -90,10 +91,13 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         if (ids.Count == 0)
             throw new BadRequestException(L["Bom.SelectAtLeastOne"]);
 
-        var items = await db.Items.AsNoTracking()
-            .Where(i => ids.Contains(i.Id))
-            .Select(i => new { i.Id, i.ItemNo })
-            .ToListAsync();
+        // Mã item hiển thị kèm phiên bản ("ABC-001 (R2)") trong các thông báo.
+        var items = (await db.Items.AsNoTracking()
+                .Where(i => ids.Contains(i.Id))
+                .Select(i => new { i.Id, i.ItemNo, i.Revision })
+                .ToListAsync())
+            .Select(i => new { i.Id, ItemNo = Fmt.ItemNo(i.ItemNo, i.Revision) })
+            .ToList();
         var missing = ids.Except(items.Select(i => i.Id)).ToList();
         if (missing.Count > 0)
             throw new BadRequestException(L["Bom.ItemsNotFound", string.Join(", ", missing)]);
@@ -281,7 +285,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             from r in db.ResultCosts.AsNoTracking()
             join i in db.Items.AsNoTracking() on r.ItemId equals i.Id
             where ids.Contains(r.ItemId)
-            select new { r.ItemId, i.ItemNo, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.CreateBy, r.CalcData })
+            select new { r.ItemId, i.ItemNo, i.Revision, i.DwgNo, r.MaterialCost, r.LaborCost, r.ProcessCost, r.CreateAt, r.CreateBy, r.CalcData })
             .ToListAsync();
 
         var snapshots = results.Where(r => r.CalcData is not null)
@@ -298,7 +302,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             var s = snapshots[id];
             return new BomResultRowDto
             {
-                ItemId = r.ItemId, ItemNo = r.ItemNo, DwgNo = r.DwgNo,
+                ItemId = r.ItemId, ItemNo = r.ItemNo, Revision = r.Revision, DwgNo = r.DwgNo,
                 MaterialCost = r.MaterialCost, LaborCost = r.LaborCost, ProcessCost = r.ProcessCost,
                 CalculatedAt = r.CreateAt,
                 CalculatedBy = r.CreateBy,
@@ -505,7 +509,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         var row = firstData;
         foreach (var r in group.Rows)
         {
-            ws.Cell(row, 1).Value = r.ItemNo;
+            ws.Cell(row, 1).Value = Fmt.ItemNo(r.ItemNo, r.Revision);
             ws.Cell(row, 2).Value = r.DwgNo;
             var basePrice = BomResultViewModel.BasePriceOf(r.CostSum);
             SetMoney(ws.Cell(row, colPrice), basePrice);
@@ -559,7 +563,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             var basePrice = BomResultViewModel.BasePriceOf(r.CostSum);
             foreach (var tier in tiers)
             {
-                ws.Cell(row, 1).Value = r.ItemNo;
+                ws.Cell(row, 1).Value = Fmt.ItemNo(r.ItemNo, r.Revision);
                 ws.Cell(row, 2).Value = r.DwgNo;
                 ws.Cell(row, 3).Value = tier.Quantity;
                 var vnd = tier.PriceOf(basePrice);

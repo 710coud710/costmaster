@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using ClosedXML.Excel;
 using QES.Data;
@@ -327,6 +328,49 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     // Thông báo lỗi: không lặp lại tên cột (trang kiểm tra đã ghi "cột: ..."), giá trị đặt trong ngoặc kép.
     private string EmptyMessage => L["Import.CannotBeEmpty"];
 
+    // Item nhiều phiên bản: mỗi mã item trong file so với phiên bản MỚI NHẤT của mã đó (upload luôn ghi vào phiên bản này):
+    // - chưa có mã → tạo phiên bản 1;
+    // - chưa tính → sửa tại chỗ nếu file khác dữ liệu đang có, giống thì không ghi;
+    // - đã tính (có results_cost, kết quả cố định) → luôn tạo phiên bản mới, kể cả khi file không đổi gì (để tính lại).
+    // Nên mỗi mã có tối đa 1 phiên bản chưa tính, và đó là phiên bản mới nhất.
+
+    /// Phiên bản mới nhất của từng mã item (khóa không phân biệt hoa thường).
+    private async Task<Dictionary<string, Item>> LatestItemsAsync(IEnumerable<string> itemNos)
+    {
+        var nos = itemNos.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return (await db.Items
+                .Where(i => nos.Contains(i.ItemNo) && !db.Items.Any(n => n.ItemNo == i.ItemNo && n.Revision > i.Revision))
+                .ToListAsync())
+            .ToDictionary(i => i.ItemNo, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// Id các item đã tính (có results_cost) trong <paramref name="itemIds"/>.
+    private async Task<HashSet<int>> CalculatedAsync(List<int> itemIds) =>
+        (await db.ResultCosts.Where(r => itemIds.Contains(r.ItemId)).Select(r => r.ItemId).ToListAsync()).ToHashSet();
+
+    /// Cách xử lý một mã item so với phiên bản mới nhất <paramref name="current"/> (null = chưa có mã này).
+    private static ItemImportLine Classify(string itemNo, Item? current, HashSet<int> calculated, List<string> changes) =>
+        current is null ? new(itemNo, ItemImportAction.Created, null, 1, changes)
+        : calculated.Contains(current.Id)
+            ? new(current.ItemNo, ItemImportAction.NewRevision, current.Revision, current.Revision + 1, changes)
+            : new(current.ItemNo, changes.Count > 0 ? ItemImportAction.Updated : ItemImportAction.Unchanged,
+                current.Revision, current.Revision, changes);
+
+    ///
+    /// Ghi cách xử lý từng item và dấu của nó (mã, cách xử lý, phiên bản) vào kết quả. Trả về true nếu được ghi DB:
+    /// không phải dryRun và cách xử lý giống lúc kiểm tra (<paramref name="expectedPlan"/>, trang kiểm tra gửi lên).
+    /// Khác (vd. item vừa được tính, vừa có phiên bản mới từ lần upload khác) → PlanChanged, không ghi gì.
+    ///
+    private static bool SetPlan(ImportResult result, IEnumerable<ItemImportLine> lines, bool dryRun, string? expectedPlan)
+    {
+        result.ItemLines = lines.ToList();
+        var text = string.Join("\n", result.ItemLines.Select(l => $"{l.ItemNo.ToUpperInvariant()}|{l.Action}|{l.FromRevision}|{l.Revision}"));
+        result.Plan = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        if (dryRun) return false;
+        result.PlanChanged = result.Plan != expectedPlan;
+        return !result.PlanChanged;
+    }
+
     // ==================== Import capacity → item, wo_config ====================
 
     // Các cột cố định; mọi cột khác trong header là station_code.
@@ -339,10 +383,11 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     private record CapacityRow(int RowNo, string ItemNo, string DwgNo, Dictionary<int, decimal> Times);
 
     /// <param name="rows">Các dòng của file (dòng 0 = tiêu đề), đọc bằng <see cref="ReadFileAsync"/>.</param>
-    /// <param name="dryRun">true = chỉ kiểm tra và đếm, không ghi gì.</param>
-    public async Task<CapacityImportResult> ImportCapacityAsync(List<List<string>> rows, bool dryRun)
+    /// <param name="dryRun">true = chỉ kiểm tra và xếp cách xử lý từng item, không ghi gì.</param>
+    /// <param name="expectedPlan">Ghi thật: <see cref="ImportResult.Plan"/> lúc kiểm tra; cách xử lý khác đi → không ghi gì.</param>
+    public async Task<ImportResult> ImportCapacityAsync(List<List<string>> rows, bool dryRun, string? expectedPlan = null)
     {
-        var result = new CapacityImportResult { DryRun = dryRun };
+        var result = new ImportResult { DryRun = dryRun };
         var errors = result.Errors;
 
         if (rows.Count == 0)
@@ -376,7 +421,6 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
             if (stationsByCode.TryGetValue(code, out var st)) stationCols.Add(new StationColumn(idx, st.StationCode, st));
             else errors.Add(new ImportError(1, code, L["Import.UnknownStation"]));
         }
-        result.Stations = stationCols.Select(c => c.Code).Distinct().ToList();
 
         // File phải đủ cột của mọi trạm đang hoạt động (Metal002 ... Metal024); cột trạm ngưng hoạt động không bắt buộc.
         var present = stationHeaders.Select(h => h.code).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -445,79 +489,105 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         if (result.TotalRows == 0) errors.Add(new ImportError(1, null, L["Import.NoDataRows"]));
         if (errors.Count > 0) return result;
 
-        // ---------- So sánh với database ----------
-        var itemNos = parsed.Select(p => p.ItemNo).ToList();
-        var existingItems = (await db.Items.Where(i => itemNos.Contains(i.ItemNo)).ToListAsync())
-            .ToDictionary(i => i.ItemNo, StringComparer.OrdinalIgnoreCase);
+        // ---------- So sánh với phiên bản mới nhất của từng mã item ----------
+        var latest = await LatestItemsAsync(parsed.Select(p => p.ItemNo));
+        var latestIds = latest.Values.Select(i => i.Id).ToList();
+        var calculated = await CalculatedAsync(latestIds);
+        // Mọi công đoạn của phiên bản đang có: so / đồng bộ ở các trạm có cột trong file, chép các trạm còn lại sang phiên bản mới.
+        var configsByItem = (await db.WoConfigs.Where(w => latestIds.Contains(w.ItemId)).ToListAsync()).ToLookup(w => w.ItemId);
+        var inFile = stationCols.Select(c => c.Station.Id).ToHashSet();
 
-        var itemIds = existingItems.Values.Select(i => i.Id).ToList();
-        var stationIds = stationCols.Select(c => c.Station.Id).Distinct().ToList();
-        var existingConfigs = await db.WoConfigs
-            .Where(w => itemIds.Contains(w.ItemId) && stationIds.Contains(w.StationId))
-            .ToListAsync();
-        var configsByItem = existingConfigs.ToLookup(w => w.ItemId);
-
-        await using var tx = dryRun ? null : await db.Database.BeginTransactionAsync();
-
-        // Item: tạo mới / cập nhật dwg_no
-        var itemOfRow = new Dictionary<CapacityRow, Item>();
+        var plan = new List<(CapacityRow Row, Item? Current, ItemImportLine Line)>();
         foreach (var p in parsed)
         {
-            if (existingItems.TryGetValue(p.ItemNo, out var item))
+            var changes = new List<string>();
+            if (latest.TryGetValue(p.ItemNo, out var cur))
             {
-                if (item.DwgNo != p.DwgNo) { item.DwgNo = p.DwgNo; result.Items.Updated++; }
-                else result.Items.Unchanged++;
+                if (cur.DwgNo != p.DwgNo) changes.Add(L["Import.ChangeDwgNo", cur.DwgNo ?? "", p.DwgNo]);
+                var had = configsByItem[cur.Id].Where(w => inFile.Contains(w.StationId)).ToDictionary(w => w.StationId, w => w.Time);
+                foreach (var c in stationCols)
+                {
+                    var has = had.TryGetValue(c.Station.Id, out var a);
+                    var want = p.Times.TryGetValue(c.Station.Id, out var b);
+                    if (has && want && a != b) changes.Add(L["Import.ChangeTime", c.Code, Fmt.Num(a), Fmt.Num(b)]);
+                    else if (want && !has) changes.Add(L["Import.ChangeStationAdded", c.Code, Fmt.Num(b)]);
+                    else if (has && !want) changes.Add(L["Import.ChangeStationRemoved", c.Code, Fmt.Num(a)]);
+                }
             }
-            else
-            {
-                item = new Item { ItemNo = p.ItemNo, DwgNo = p.DwgNo };
-                if (!dryRun) db.Items.Add(item);
-                result.Items.Created++;
-            }
-            itemOfRow[p] = item;
+            plan.Add((p, cur, Classify(p.ItemNo, cur, calculated, changes)));
         }
 
-        if (!dryRun) await db.SaveChangesAsync(); // để có Id cho item mới
+        if (!SetPlan(result, plan.Select(x => x.Line), dryRun, expectedPlan)) return result;
 
-        // WO config: đồng bộ theo các trạm có trong header
-        foreach (var p in parsed)
+        // ---------- Ghi, một transaction ----------
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        // Item: tạo phiên bản 1 / phiên bản mới, hoặc sửa dwg_no tại chỗ. Không đổi → không ghi.
+        var target = new Dictionary<CapacityRow, Item>();
+        foreach (var (p, cur, line) in plan)
         {
-            var item = itemOfRow[p];
-            var current = item.Id == 0 ? [] : configsByItem[item.Id].ToDictionary(w => w.StationId);
-
-            foreach (var stationId in stationIds)
+            switch (line.Action)
             {
-                var has = current.TryGetValue(stationId, out var cfg);
-                var want = p.Times.TryGetValue(stationId, out var time);
+                case ItemImportAction.Created:
+                    target[p] = db.Items.Add(new Item { ItemNo = p.ItemNo, DwgNo = p.DwgNo }).Entity;
+                    break;
+                case ItemImportAction.NewRevision:
+                    target[p] = db.Items.Add(new Item
+                    {
+                        ItemNo = cur!.ItemNo, Revision = line.Revision, DwgNo = p.DwgNo, Description = cur.Description,
+                    }).Entity;
+                    break;
+                case ItemImportAction.Updated:
+                    cur!.DwgNo = p.DwgNo;
+                    target[p] = cur;
+                    break;
+            }
+        }
+        await db.SaveChangesAsync(); // để có Id cho item mới
 
-                if (want && !has)
+        var sourceIds = plan.Where(x => x.Line.Action == ItemImportAction.NewRevision).Select(x => x.Current!.Id).ToList();
+        var materialsBySource = (await db.MaterialItems.AsNoTracking().Where(m => sourceIds.Contains(m.ItemId)).ToListAsync())
+            .ToLookup(m => m.ItemId);
+
+        foreach (var (p, cur, line) in plan)
+        {
+            if (!target.TryGetValue(p, out var item)) continue;
+
+            if (line.Action == ItemImportAction.Updated)
+            {
+                // Đồng bộ công đoạn tại các trạm có cột trong file; công đoạn ở trạm không có cột (đang ngưng) giữ nguyên.
+                var current = configsByItem[item.Id].Where(w => inFile.Contains(w.StationId)).ToDictionary(w => w.StationId);
+                foreach (var stationId in inFile)
                 {
-                    if (!dryRun) db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = stationId, Time = time });
-                    result.WoConfigs.Created++;
+                    var has = current.TryGetValue(stationId, out var cfg);
+                    var want = p.Times.TryGetValue(stationId, out var time);
+                    if (want && !has) db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = stationId, Time = time });
+                    else if (want) cfg!.Time = time;
+                    else if (has) db.WoConfigs.Remove(cfg!);
                 }
-                else if (want && has)
-                {
-                    if (cfg!.Time != time) { cfg.Time = time; result.WoConfigs.Updated++; }
-                    else result.WoConfigs.Unchanged++;
-                }
-                else if (!want && has)
-                {
-                    if (!dryRun) db.WoConfigs.Remove(cfg!);
-                    result.WoConfigs.Deleted++;
-                }
+                continue;
+            }
+
+            // Phiên bản 1 / phiên bản mới: công đoạn theo file. Phiên bản mới chép thêm từ phiên bản trước
+            // công đoạn ở trạm không có cột trong file và toàn bộ vật tư.
+            foreach (var (stationId, time) in p.Times)
+                db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = stationId, Time = time });
+            if (line.Action == ItemImportAction.NewRevision)
+            {
+                foreach (var w in configsByItem[cur!.Id].Where(w => !inFile.Contains(w.StationId)))
+                    db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = w.StationId, Time = w.Time });
+                foreach (var m in materialsBySource[cur.Id])
+                    db.MaterialItems.Add(new MaterialItem { ItemId = item.Id, MaterialNo = m.MaterialNo, Weight = m.Weight, Bom = m.Bom });
             }
         }
 
-        if (!dryRun)
-        {
-            await db.SaveChangesAsync();
-            await tx!.CommitAsync();
-        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return result;
     }
 
     // ==================== Import BOM → material_item ====================
-    // Mỗi dòng là một vật tư của item. Item phải đã có (tạo từ file capacity), tra theo item_no + dwg_no.
+    // Mỗi dòng là một vật tư của item. Item phải đã có (tạo từ file capacity), tra phiên bản mới nhất theo item_no + dwg_no.
 
     // Header phải đủ các cột này. Riêng giá trị weight được để trống (vd. vật tư phụ như tán, ốc không có khối lượng phôi).
     private static readonly string[] BomRequiredColumns = ["item_no", "dwg_no", "material_item", "weight", "bom"];
@@ -527,10 +597,11 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     private record BomRow(int RowNo, Item Item, string MaterialNo, decimal? Weight, decimal Bom);
 
     /// <param name="rows">Các dòng của file (dòng 0 = tiêu đề), đọc bằng <see cref="ReadFileAsync"/>.</param>
-    /// <param name="dryRun">true = chỉ kiểm tra và đếm, không ghi gì.</param>
-    public async Task<BomImportResult> ImportBomAsync(List<List<string>> rows, bool dryRun)
+    /// <param name="dryRun">true = chỉ kiểm tra và xếp cách xử lý từng item, không ghi gì.</param>
+    /// <param name="expectedPlan">Ghi thật: <see cref="ImportResult.Plan"/> lúc kiểm tra; cách xử lý khác đi → không ghi gì.</param>
+    public async Task<ImportResult> ImportBomAsync(List<List<string>> rows, bool dryRun, string? expectedPlan = null)
     {
-        var result = new BomImportResult { DryRun = dryRun };
+        var result = new ImportResult { DryRun = dryRun };
         var errors = result.Errors;
 
         if (rows.Count == 0)
@@ -566,9 +637,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
 
         string Cell(List<string> cells, string name) => col[name] < cells.Count ? cells[col[name]].Trim() : "";
 
-        var itemNos = dataRows.Select(r => Cell(r.cells, "item_no")).Where(x => x.Length > 0).Distinct().ToList();
-        var items = (await db.Items.AsNoTracking().Where(i => itemNos.Contains(i.ItemNo)).ToListAsync())
-            .ToDictionary(i => i.ItemNo, StringComparer.OrdinalIgnoreCase);
+        var items = await LatestItemsAsync(dataRows.Select(r => Cell(r.cells, "item_no")).Where(x => x.Length > 0));
 
         // ---------- Dữ liệu ----------
         var parsed = new List<BomRow>();
@@ -616,44 +685,83 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
 
         if (errors.Count > 0) return result;
 
-        // ---------- Đồng bộ với database ----------
-        var itemIds = parsed.Select(p => p.Item.Id).Distinct().ToList();
-        result.Items = itemIds.Count;
+        // ---------- So sánh với phiên bản mới nhất của từng item ----------
+        var groups = parsed.GroupBy(p => p.Item.Id).ToList(); // theo thứ tự xuất hiện trong file
+        var itemIds = groups.Select(g => g.Key).ToList();
+        var calculated = await CalculatedAsync(itemIds);
+        var existingByItem = (await db.MaterialItems.Where(m => itemIds.Contains(m.ItemId)).ToListAsync()).ToLookup(m => m.ItemId);
+        string Value(decimal? v) => v is null ? L["Common.Empty"].Value : Fmt.Num(v);
 
-        var existing = await db.MaterialItems.Where(m => itemIds.Contains(m.ItemId)).ToListAsync();
-        var existingByKey = existing.ToDictionary(m => (m.ItemId, m.MaterialNo.ToUpperInvariant()));
-        var keep = new HashSet<int>();
-
-        foreach (var p in parsed)
+        var plan = new List<(Item Current, List<BomRow> Rows, ItemImportLine Line)>();
+        foreach (var g in groups)
         {
-            if (existingByKey.TryGetValue((p.Item.Id, p.MaterialNo.ToUpperInvariant()), out var m))
+            var cur = g.First().Item;
+            var had = existingByItem[cur.Id].ToDictionary(m => m.MaterialNo.ToUpperInvariant());
+            var changes = new List<string>();
+            foreach (var p in g)
             {
-                keep.Add(m.Id);
-                if (m.MaterialNo != p.MaterialNo || m.Weight != p.Weight || m.Bom != p.Bom)
+                if (!had.TryGetValue(p.MaterialNo.ToUpperInvariant(), out var m))
+                { changes.Add(L["Import.ChangeMaterialAdded", p.MaterialNo]); continue; }
+                // Chỉ khác hoa / thường vẫn là cùng vật tư, material_no đổi theo file.
+                if (m.MaterialNo != p.MaterialNo) changes.Add(L["Import.ChangeMaterialNo", m.MaterialNo, p.MaterialNo]);
+                if (m.Weight != p.Weight) changes.Add(L["Import.ChangeWeight", p.MaterialNo, Value(m.Weight), Value(p.Weight)]);
+                if (m.Bom != p.Bom) changes.Add(L["Import.ChangeBom", p.MaterialNo, Value(m.Bom), Value(p.Bom)]);
+            }
+            var inFile = g.Select(p => p.MaterialNo.ToUpperInvariant()).ToHashSet();
+            foreach (var m in existingByItem[cur.Id].Where(m => !inFile.Contains(m.MaterialNo.ToUpperInvariant())))
+                changes.Add(L["Import.ChangeMaterialRemoved", m.MaterialNo]);
+            plan.Add((cur, g.ToList(), Classify(cur.ItemNo, cur, calculated, changes)));
+        }
+
+        if (!SetPlan(result, plan.Select(x => x.Line), dryRun, expectedPlan)) return result;
+
+        // ---------- Ghi, một transaction ----------
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var newRevisions = new List<(Item Item, Item Source, List<BomRow> Rows)>();
+        foreach (var (cur, fileRows, line) in plan)
+        {
+            if (line.Action == ItemImportAction.Updated)
+            {
+                // Sửa tại chỗ: vật tư mới → thêm, đã có → cập nhật, không còn trong file → xóa.
+                var had = existingByItem[cur.Id].ToDictionary(m => m.MaterialNo.ToUpperInvariant());
+                foreach (var p in fileRows)
                 {
-                    m.MaterialNo = p.MaterialNo;
-                    m.Weight = p.Weight;
-                    m.Bom = p.Bom;
-                    result.MaterialItems.Updated++;
+                    if (had.Remove(p.MaterialNo.ToUpperInvariant(), out var m))
+                    {
+                        m.MaterialNo = p.MaterialNo;
+                        m.Weight = p.Weight;
+                        m.Bom = p.Bom;
+                    }
+                    else db.MaterialItems.Add(new MaterialItem { ItemId = cur.Id, MaterialNo = p.MaterialNo, Weight = p.Weight, Bom = p.Bom });
                 }
-                else result.MaterialItems.Unchanged++;
+                db.MaterialItems.RemoveRange(had.Values);
             }
-            else
+            else if (line.Action == ItemImportAction.NewRevision)
             {
-                if (!dryRun)
-                    db.MaterialItems.Add(new MaterialItem { ItemId = p.Item.Id, MaterialNo = p.MaterialNo, Weight = p.Weight, Bom = p.Bom });
-                result.MaterialItems.Created++;
+                // Phiên bản mới: vật tư theo file; dwg_no, description và mọi công đoạn chép từ phiên bản trước.
+                var item = db.Items.Add(new Item
+                {
+                    ItemNo = cur.ItemNo, Revision = line.Revision, DwgNo = cur.DwgNo, Description = cur.Description,
+                }).Entity;
+                newRevisions.Add((item, cur, fileRows));
             }
         }
+        await db.SaveChangesAsync(); // để có Id cho phiên bản mới
 
-        // Vật tư của item có trong file nhưng không còn trong file → xóa
-        foreach (var m in existing.Where(m => !keep.Contains(m.Id)))
+        var sourceIds = newRevisions.Select(x => x.Source.Id).ToList();
+        var configsBySource = (await db.WoConfigs.AsNoTracking().Where(w => sourceIds.Contains(w.ItemId)).ToListAsync())
+            .ToLookup(w => w.ItemId);
+        foreach (var (item, source, fileRows) in newRevisions)
         {
-            if (!dryRun) db.MaterialItems.Remove(m);
-            result.MaterialItems.Deleted++;
+            foreach (var w in configsBySource[source.Id])
+                db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = w.StationId, Time = w.Time });
+            foreach (var p in fileRows)
+                db.MaterialItems.Add(new MaterialItem { ItemId = item.Id, MaterialNo = p.MaterialNo, Weight = p.Weight, Bom = p.Bom });
         }
 
-        if (!dryRun) await db.SaveChangesAsync(); // SaveChanges tự bọc transaction
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
         return result;
     }
 

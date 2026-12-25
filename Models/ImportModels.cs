@@ -21,53 +21,39 @@ public static class ImportTypes
 
 public record ImportError(int Row, string? Column, string Message);
 
-public interface IImportResult
-{
-    List<ImportError> Errors { get; }
-}
-
-public class CapacityImportResult : IImportResult
+/// Kết quả import capacity / BOM (kiểm tra hoặc ghi thật).
+public class ImportResult
 {
     public bool DryRun { get; set; }
+    /// Số dòng dữ liệu trong file (không tính dòng tiêu đề và dòng trống).
     public int TotalRows { get; set; }
-    public List<string> Stations { get; set; } = [];
-    public ItemImportCounts Items { get; set; } = new();
-    public WoConfigImportCounts WoConfigs { get; set; } = new();
     public List<ImportError> Errors { get; set; } = [];
+    /// Cách xử lý từng item có trong file, theo thứ tự trong file. Chỉ có khi file không lỗi.
+    public List<ItemImportLine> ItemLines { get; set; } = [];
+    /// Dấu của ItemLines (mã, cách xử lý, phiên bản): trang kiểm tra gửi kèm khi Xác nhận để so lại.
+    public string? Plan { get; set; }
+    /// Lúc Xác nhận, cách xử lý khác lúc kiểm tra (dữ liệu đã đổi) → không ghi gì.
+    public bool PlanChanged { get; set; }
 }
 
-public class ItemImportCounts
+/// Cách xử lý một mã item, so với phiên bản mới nhất của mã đó.
+public enum ItemImportAction
 {
-    public int Created { get; set; }
-    public int Updated { get; set; }
-    public int Unchanged { get; set; }
+    /// Mã chưa có → tạo phiên bản 1.
+    Created,
+    /// Phiên bản mới nhất chưa tính, file khác dữ liệu đang có → sửa tại chỗ.
+    Updated,
+    /// Phiên bản mới nhất chưa tính, file giống dữ liệu đang có → không ghi.
+    Unchanged,
+    /// Phiên bản mới nhất đã tính (có results_cost) → luôn tạo phiên bản mới, kể cả khi file không đổi gì.
+    NewRevision,
 }
 
-public class WoConfigImportCounts
-{
-    public int Created { get; set; }
-    public int Updated { get; set; }
-    public int Deleted { get; set; }
-    public int Unchanged { get; set; }
-}
-
-public class BomImportResult : IImportResult
-{
-    public bool DryRun { get; set; }
-    public int TotalRows { get; set; }
-    /// Số item (khác nhau) có trong file.
-    public int Items { get; set; }
-    public MaterialItemImportCounts MaterialItems { get; set; } = new();
-    public List<ImportError> Errors { get; set; } = [];
-}
-
-public class MaterialItemImportCounts
-{
-    public int Created { get; set; }
-    public int Updated { get; set; }
-    public int Deleted { get; set; }
-    public int Unchanged { get; set; }
-}
+///
+/// Một item trong file: mã, cách xử lý, phiên bản đang có (null khi tạo mới) → phiên bản sau khi import,
+/// các chỗ khác (đã dịch, vd. "Metal005: 1.5 → 2 phút") so với phiên bản đang có.
+///
+public record ItemImportLine(string ItemNo, ItemImportAction Action, int? FromRevision, int Revision, List<string> Changes);
 
 public class ImportIndexViewModel
 {
@@ -90,12 +76,11 @@ public class ImportPreviewViewModel
     /// Guid (định dạng "N") của file tạm; null khi file có lỗi (đã xóa file tạm).
     public string? Token { get; set; }
 
-    public CapacityImportResult? Capacity { get; set; }
-    public BomImportResult? Bom { get; set; }
+    public ImportResult Result { get; set; } = new();
 
-    public List<ImportError> Errors => (Capacity as IImportResult ?? Bom)?.Errors ?? new List<ImportError>();
+    public List<ImportError> Errors => Result.Errors;
     /// Số dòng dữ liệu trong file (không tính dòng tiêu đề và dòng trống).
-    public int TotalRows => Capacity?.TotalRows ?? Bom?.TotalRows ?? 0;
+    public int TotalRows => Result.TotalRows;
     public bool HasErrors => Errors.Count > 0;
     public string TypeLabel => ImportTypes.Label(Type);
 

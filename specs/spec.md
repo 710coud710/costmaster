@@ -21,13 +21,14 @@ Dữ liệu quản lý (chi tiết bảng xem [`DATABASE.md`](./DATABASE.md)):
 
 Phạm vi phiên bản hiện tại:
 
-- Products: sửa / xóa item, thêm / sửa / xóa công đoạn và vật tư qua giao diện web; item mới được tạo bằng import capacity.
+- Products: sửa / xóa item, thêm / sửa / xóa công đoạn và vật tư qua giao diện web (item đã tính chỉ xem); item mới được tạo bằng import capacity.
+- **Item nhiều phiên bản**: item đã tính mà upload lại (kể cả file không đổi) → tạo phiên bản mới để tính lại, kết quả cũ giữ nguyên (6.6).
 - Stations: thêm công đoạn, sửa giá (chỉ giá — mã và tên không sửa được), tạm dừng / kích hoạt lại; không xóa. Mỗi lần đổi giá được lưu lại: xem lịch sử thay đổi giá cùng thời gian áp dụng (5.4).
-- Import CSV có bước **xem trước** (preview) trước khi ghi.
+- Import CSV có bước **xem trước** (preview) trước khi ghi, kèm cách xử lý từng item (tạo mới / cập nhật / phiên bản mới / không đổi).
 - Danh sách có phân trang, tìm kiếm, sắp xếp.
 - Trang **BOM**: chọn dòng + nút **Tính** lưu kết quả vào `results_cost` và mở trang kết quả; công thức Đơn giá / Phân loại bổ sung sau (xem 5.6, 5.7).
 - Trang **Price Product**: tra cứu bảng giá từ store `getPriceProduct` (xem 5.8).
-- Trang **Lịch sử tính**: tra cứu kết quả đã tính (mỗi item chỉ tính 1 lần), mở lại bảng kết quả (xem 5.9).
+- Trang **Lịch sử tính**: tra cứu kết quả đã tính (mỗi phiên bản item chỉ tính 1 lần), mở lại bảng kết quả (xem 5.9).
 - **Chưa có đăng nhập / phân quyền.** Phần "Administrator / Logout" trên header chỉ là giao diện tĩnh.
 - Màn hình **QuoteEstimate** để trống, làm ở giai đoạn sau.
 
@@ -172,20 +173,21 @@ Thành phần dùng chung:
 
 | Cột | Ghi chú |
 |---|---|
-| Item No | Link sang trang chi tiết |
+| Item No | Link sang trang chi tiết; từ phiên bản 2 ghi kèm phiên bản: `ABC-001 (R2)` (6.6). Item đã tính có badge **Đã tính** |
 | Dwg No | |
 | Description | |
 | Số trạm | Số `wo_config` của item |
 | Tổng thời gian | Σ `time` (phút) và quy đổi giờ, vd. `13.7 phút · 0.2283 h` |
 | Số vật tư | Số `material_item` |
-| Thao tác | Sửa, Xóa |
+| Thao tác | Sửa, Xóa (item chưa tính); item đã tính → "Chỉ xem" (không có nút) |
 
 - Tìm theo Item No, Dwg No, Description. 20 dòng / trang.
+- Liệt kê **mọi phiên bản** (mỗi phiên bản một dòng). Sắp theo Item No → các phiên bản của cùng mã nằm liền nhau theo số phiên bản.
 - Không có nút Thêm: item được tạo qua **import capacity** (6.3).
 
-**Sửa** (`/Items/Edit/{id}`): form `Item No` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện ngay dưới ô), `Dwg No` (≤ 50), `Description` (≤ 255). Lưu thành công → chuyển tới **trang chi tiết** của product kèm thông báo. Nút Hủy / Quay lại → trang chi tiết.
+**Sửa** (`/Items/Edit/{id}`): form `Item No` (bắt buộc, ≤ 50, không trùng — lỗi trùng hiện ngay dưới ô), `Dwg No` (≤ 50), `Description` (≤ 255). Item No chỉ sửa được ở **phiên bản 1**; từ phiên bản 2 ô chỉ đọc, ghi "Phiên bản R2: Item No giữ như các phiên bản trước." (server cũng không đổi mã). Lưu thành công → chuyển tới **trang chi tiết** của product kèm thông báo. Nút Hủy / Quay lại → trang chi tiết. Item **đã tính** → mở trang Sửa hoặc lưu đều quay về trang chi tiết kèm lỗi "Item 'X' đã tính nên không sửa / xóa được. Upload file capacity / BOM mới để tạo phiên bản mới."
 
-**Chi tiết** (`/Items/Details/{id}`): đầu trang có nút Sửa / Xóa / Quay lại; thông tin item (Item No, Dwg No, Description, Tạo lúc, Cập nhật lúc) và tóm tắt Số trạm / Tổng thời gian / Số vật tư. Hai khu vực:
+**Chi tiết** (`/Items/Details/{id}`): đầu trang có nút Sửa / Xóa / Quay lại; thông tin item (Item No, Phiên bản `R1`, `R2`… kèm badge Đã tính, Dwg No, Description, Tạo lúc, Cập nhật lúc) và tóm tắt Số trạm / Tổng thời gian / Số vật tư. Item **đã tính** → **chỉ xem**: không có nút Sửa / Xóa, không có cột Thao tác và form thêm ở 2 bảng dưới; đầu trang có dòng "Item đã tính: chỉ xem… upload file capacity / BOM mới, hệ thống tạo phiên bản mới." kèm link **Xem kết quả** (`/Bom/Result?itemIds={id}`). Hai khu vực:
 
 1. **Công đoạn (wo_config)** — bảng các trạm item đi qua: Station Code, Station Name, Time (phút), thao tác Sửa / Xóa. Công đoạn ở trạm đang ngưng vẫn hiển thị (chữ mờ + badge "Ngưng"). Dòng cuối là tổng thời gian (phút và giờ). Form thêm nhanh ngay dưới bảng: chọn trạm (chỉ trạm đang hoạt động và item chưa có), nhập Time. Hết trạm để thêm → thay form bằng dòng thông báo.
 2. **Vật tư (material_item)** — bảng: Material No, Weight, BOM, thao tác Sửa / Xóa. Form thêm nhanh: Material No, Weight, BOM.
@@ -197,11 +199,11 @@ Sửa một dòng bằng **modal Bootstrap**:
 
 Các thao tác trên trang chi tiết (thêm nhanh, sửa bằng modal, xóa công đoạn / vật tư) luôn quay về **đầu trang** `Details/{id}` kèm thông báo:
 
-- Lỗi (trùng trạm / vật tư, quá số chữ số thập phân, trạm vừa bị ngưng, dữ liệu không hợp lệ...) được gộp thành một thông báo lỗi; dữ liệu vừa nhập không được giữ lại.
+- Lỗi (trùng trạm / vật tư, quá số chữ số thập phân, trạm vừa bị ngưng, item vừa được tính, dữ liệu không hợp lệ...) được gộp thành một thông báo lỗi; dữ liệu vừa nhập không được giữ lại.
 - Item không còn tồn tại (vd. bị xóa ở tab khác) → về danh sách Products kèm thông báo lỗi.
 - Bản ghi công đoạn / vật tư không thuộc item đang xem → báo lỗi, không thay đổi gì.
 
-**Xóa item** (`POST /Items/Delete/{id}`): nút Xóa có ở danh sách và ở đầu trang chi tiết, form gửi kèm `returnUrl`. Tự xóa vật tư của item trong cùng một transaction; nếu item còn công đoạn → báo lỗi, không xóa. Sau khi xử lý:
+**Xóa item** (`POST /Items/Delete/{id}`): nút Xóa có ở danh sách và ở đầu trang chi tiết, form gửi kèm `returnUrl`. Tự xóa vật tư của item trong cùng một transaction; nếu item đã tính hoặc còn công đoạn → báo lỗi, không xóa. Xóa phiên bản mới nhất (chưa tính) → phiên bản trước lại là phiên bản mới nhất (6.6). Sau khi xử lý:
 
 - Xóa từ danh sách → quay lại đúng URL danh sách đang xem (giữ tìm kiếm / sắp xếp / trang).
 - Xóa từ trang chi tiết → về danh sách Products nếu đã xóa (hoặc item không còn); ở lại trang chi tiết nếu bị chặn.
@@ -268,9 +270,10 @@ Luồng 2 bước:
 
 1. **Preview** (`POST /Import/Preview`, form có `type` và `file`):
    - Lưu file tạm `{Import:TempFolder}/{guid}.csv` hoặc `.xlsx` (giữ phần mở rộng để biết cách đọc), dọn các file tạm quá 1 giờ, chạy import ở chế độ **dryRun** (không ghi DB).
-   - Trang kiểm tra **không hiện thông tin bảng database** (không có số liệu tạo / cập nhật / xóa theo bảng, không có tên bảng).
+   - Trang kiểm tra **không hiện thông tin bảng database** (không có số liệu tạo / cập nhật / xóa theo bảng, không có tên bảng); bảng Xử lý item bên dưới tính theo item và dùng tên cột của file.
    - **Có lỗi** → thông báo đỏ "File không hợp lệ: X / N dòng dữ liệu không hợp lệ" (lỗi ở tiêu đề → "dòng tiêu đề (dòng 1) không hợp lệ", kèm danh sách lỗi tiêu đề dạng `cột: nội dung`). Chỉ có nút "Chọn file khác"; xóa file tạm.
    - **Không lỗi** → thông báo xanh "File hợp lệ: N dòng hợp lệ. Dữ liệu chưa được ghi cho đến khi bấm Xác nhận import".
+   - **Bảng "Xử lý item"** (chỉ khi không lỗi, trên bảng nội dung file): mỗi mã item trong file một dòng, theo thứ tự trong file, so với **phiên bản mới nhất** của mã (6.6). Cột **Item**, **Phiên bản** (`R1`; tạo phiên bản mới → `R1 → R2`), **Xử lý** (badge: **Tạo mới** / **Cập nhật (chưa tính)** / **Tạo phiên bản mới (R1 đã tính)** / **Không đổi**), **Chi tiết** = các chỗ khác, ngăn bằng `; ` — vd. `dwg_no: "DWG-1" → "DWG-1B"; Metal002: bỏ (1.5 phút); Metal005: 2 → 3 phút; Metal006: thêm 0.25 phút`, `SKU-1: bom 2.5 → 3`, `SKU-2: thêm vật tư`, `SKU-2: weight (trống) → 0.5`; phiên bản mới mà file không đổi gì → "Không thay đổi, tính lại theo giá hiện tại". Đầu bảng đếm theo cách xử lý ("Tạo mới: 2 · Không đổi: 1 · Phiên bản mới: 1"); có phiên bản mới → cảnh báo vàng "N item đã tính sẽ được tạo phiên bản mới để tính lại theo giá hiện tại; phiên bản cũ và kết quả đã tính giữ nguyên.". Khung cuộn như bảng nội dung file.
    - **Bảng "Nội dung file"** (cả 2 trường hợp): xem trước file đúng theo cột của file, đọc bằng cùng `ImportService.ReadFileAsync` / cách đánh số dòng như bước kiểm tra (dòng 1 = tiêu đề, bỏ dòng trống).
      - Cột đầu: **Dòng**, trạng thái (✓ xanh = dòng hợp lệ, ✗ đỏ = dòng lỗi), **Lỗi** (chỉ khi có lỗi: các lỗi của dòng dạng `cột: nội dung`), rồi các cột của file.
      - Dòng lỗi nền đỏ; **ô sai** (cột ghi trong lỗi) đỏ đậm, rê chuột xem nội dung lỗi. Cột tiêu đề sai (vd. trạm không có) cũng tô đỏ.
@@ -278,12 +281,13 @@ Luồng 2 bước:
      - Công tắc **Chỉ hiện dòng lỗi**. Khung cuộn tối đa 65% chiều cao màn hình, header ghim trên cùng.
      - Hiện tối đa 500 dòng đầu + mọi dòng lỗi (`ImportPreviewViewModel.MaxPreviewRows`), có ghi chú khi bị cắt.
    - Hai nút khi không lỗi:
-     - **Xác nhận import**: form ẩn `token`, `type`; nút bị khóa sau khi bấm.
+     - **Xác nhận import**: form ẩn `token`, `type`, `plan` (dấu SHA-256 của bảng Xử lý item: mã, cách xử lý, phiên bản); nút bị khóa sau khi bấm.
      - **Hủy** (`POST /Import/Cancel`): xóa file tạm, quay về `/Import?type=...`.
 2. **Confirm** (`POST /Import/Confirm`): mở file tạm theo `token` ở chế độ **độc quyền**; file tự bị xóa khi xử lý xong (thành công hay thất bại). Import thật kiểm tra lại toàn bộ file với dữ liệu hiện tại rồi ghi trong **một transaction**:
    - Thành công → về `/Import?type=...` kèm thông báo "Import Capacity / BOM thành công: N dòng hợp lệ." (không kèm số liệu theo bảng).
    - Dữ liệu đã thay đổi sau bước Preview làm file có lỗi (vd. trạm vừa bị tắt, item vừa bị xóa) → không ghi gì, báo "Import thất bại, không có dữ liệu nào được ghi." kèm tối đa 3 lỗi đầu và tổng số lỗi.
-   - Vi phạm UNIQUE do thao tác khác ghi đồng thời → rollback, báo "Dữ liệu vừa bị thay đổi bởi thao tác khác, không có dữ liệu nào được ghi...".
+   - Cách xử lý item lúc ghi **khác bảng Xử lý item** đã xem (so `plan`; vd. item vừa được tính nên "Cập nhật" thành "Tạo phiên bản mới", vừa có phiên bản mới từ lần upload khác; hoặc thiếu `plan`) → không ghi gì, báo "Dữ liệu đã thay đổi từ lúc kiểm tra file (cách xử lý item khác đi…), không có dữ liệu nào được ghi. Vui lòng upload lại để kiểm tra lại.".
+   - Vi phạm UNIQUE do thao tác khác ghi đồng thời (vd. 2 lần upload cùng tạo một phiên bản mới) → rollback, báo "Dữ liệu vừa bị thay đổi bởi thao tác khác, không có dữ liệu nào được ghi...".
 
 **File tạm**: `token` là guid 32 ký tự hex (giá trị khác bị từ chối). File có hiệu lực **1 giờ** và chỉ dùng được **một lần**: Confirm với token sai, quá 1 giờ, đã xác nhận hoặc đã hủy (kể cả bấm Xác nhận 2 lần / 2 request song song) → "File đã được xử lý hoặc đã hết hạn, vui lòng upload lại." File bị xóa ngay khi Preview có lỗi, bấm Hủy, hoặc sau Confirm; rời trang Preview bằng link "Quay lại" hay đóng trình duyệt thì file còn lại đến lần dọn tiếp theo (khi có lần upload sau).
 
@@ -291,12 +295,12 @@ Luồng 2 bước:
 
 ### 5.6. BOM — `/Bom`
 
-Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này. **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.6). Xem lại kết quả ở **Lịch sử tính** (5.9).
+Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): mỗi dòng là **một bản ghi `material_item`**; `item` chỉ được JOIN vào để hiện ItemNo / DWGNo. Item có nhiều vật tư → nhiều dòng; item chưa có vật tư không hiện ở trang này. **Item đã tính** (đã có dòng trong `results_cost`) **không hiện nữa**: lọc bằng `NOT EXISTS` trên `results_cost.item_id` (unique index), không thêm cột cờ vào `item` (xem DATABASE.md 3.6). Xem lại kết quả ở **Lịch sử tính** (5.9). Muốn tính lại → upload file capacity / BOM có mã đó (kể cả không thay đổi) → hệ thống tạo **phiên bản mới** chưa tính, phiên bản đó hiện lại ở đây (6.6). Mỗi mã có tối đa một phiên bản chưa tính nên trang này hiện tối đa một phiên bản mỗi mã.
 
 | Cột | Dữ liệu | Ghi chú |
 |---|---|---|
 | (ô chọn) | | Checkbox chọn dòng để Tính, xem dưới |
-| ItemNo | `item.Item_no` | Link sang trang chi tiết Product (thêm / sửa vật tư ở đó) |
+| ItemNo | `item.Item_no` (từ phiên bản 2 kèm phiên bản: `ABC-001 (R2)`) | Link sang trang chi tiết Product (thêm / sửa vật tư ở đó) |
 | DWGNo | `item.dwg_no` | |
 | Material Item | `material_item.material_no` | |
 | Material Name | `ProductName` của store `getPriceProduct`, khớp `SKU = material_no` | Không lưu trong DB, xem dưới |
@@ -329,7 +333,7 @@ Trang **Chi tiết BOM** (`GET /Bom?search=&page=&pageSize=&sortBy=&sortDir=`): 
 - Nút **bị khóa** khi danh sách không có dữ liệu (khóa sẵn từ server) hoặc chưa tick dòng nào (JS); server vẫn kiểm tra lại.
 - Bấm Tính → **loading toàn màn hình** "Đang tính báo giá N item..." (chặn thao tác, nút bị khóa để không gửi 2 lần) cho đến khi sang trang kết quả / quay lại trang BOM kèm thông báo. Lớp loading dùng chung: `PageLoading.show(text)` / `hide()` trong `wwwroot/js/site.js` (tự ẩn khi quay lại trang bằng nút Back).
 - Tối đa 100 item mỗi lần. Item không còn tồn tại hoặc chưa có vật tư (vd. bị xóa ở tab khác) → báo lỗi, **không ghi gì**.
-- **Mỗi item chỉ tính 1 lần, kết quả cố định** (không cập nhật, không xóa trên app). Item đã có kết quả (vd. tab cũ còn mở trang BOM) → báo "Item đã được tính trước đó: … (xem ở Lịch sử tính)", **không ghi gì**.
+- **Mỗi item (phiên bản) chỉ tính 1 lần, kết quả cố định** (không cập nhật, không xóa trên app; tính lại = phiên bản mới, 6.6). Item đã có kết quả (vd. tab cũ còn mở trang BOM) → báo "Item đã được tính trước đó: … (xem ở Lịch sử tính)", **không ghi gì**. Các thông báo ghi item theo cách hiển thị có phiên bản (`ABC-001 (R2)`).
 - Mỗi item được **tính riêng** từ **toàn bộ** `material_item` của nó (kể cả vật tư không hiện trên trang đang xem). Chỉ **item đủ cả 3 chi phí** mới được thêm vào `results_cost` (một transaction, cùng `create_at` cho cả lượt, `create_by` = người dùng hiện tại — tạm thời luôn `admin`, hằng số `CurrentUser.Name` trong `Models/Common.cs`). Item thiếu một chi phí (các trường hợp để trống bên dưới) → **không lưu**, vẫn ở trang BOM để tính lại sau khi bổ sung giá / thời gian; lý do hiện trong thông báo. Không item nào đủ → báo lỗi, ở lại trang BOM.
 - **Chi phí NVL** (`material_cost`) = Σ trên các vật tư của item: `Price × bom`, làm tròn tổng đến hàng đơn vị (xem quy tắc làm tròn bên dưới). `Price` lấy từ store **`QES.dbo.getPriceProduct`** (không tham số; báo giá đã duyệt, `PriorityOrder = 1`, đọc từ `P2P`), khớp `SKU = material_no` (bỏ khoảng trắng hai đầu, không phân biệt hoa thường). Store được gọi **một lần** cho mỗi lần bấm Tính.
   - Item có vật tư **thiếu BOM**, **chưa có giá**, **giá không phải VND** (chưa quy đổi) hoặc **SKU có nhiều giá khác nhau** → Chi phí NVL của item đó trống → item không được lưu, các item khác vẫn tính; thông báo liệt kê item và lý do.
@@ -352,7 +356,7 @@ Hiện kết quả đã lưu của các item theo `itemIds` trên URL (thứ t�
 - Dòng 1 tiêu đề; nhiều bảng giá → dòng 2 (chữ đỏ) "Khác bảng giá #n-1: …" (sheet đầu để trống); dòng 4–5 header 2 dòng như trên web; dữ liệu từ dòng 6.
 - Số ghi dạng **số** (tính toán được trong Excel): tiền `#,##0`, giá trạm `#,##0.00`, % dạng `0.00%`; viền mỏng; cố định header + cột Item khi cuộn. Không tô màu.
 - Không có item hợp lệ → về Lịch sử tính kèm lỗi.
-- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item) · `Item Name` (= DWG No của item, `item.dwg_no`; trống thì để trống) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **tỉ giá** × (1 + **% cộng thêm** / 100), 2) (ban đầu 26,266 và 5% = Excel `=ROUND(E/$H$1*1.05,2)`), định dạng kế toán `$`. Tỉ giá và % cộng thêm là giá trị **lúc tính** của từng item (`calc_data`); nhiều bảng giá → thêm 2 cột `Tỉ giá (VND/USD)`, `Cộng thêm khi quy đổi USD (%)` cho từng dòng. Có AutoFilter, cố định dòng header.
+- Sheet thứ 2 **"Tỉ giá"**: mỗi item × mỗi mức Lot một dòng, cột `Item` (Item, kèm phiên bản như cột Item của sheet đầu) · `Item Name` (= DWG No của item, `item.dwg_no`; trống thì để trống) · `Lot` (1, 2, 5, 10, 20) · `VND` (đơn giá mức đó, như cột 1PCS–20PCS) · `USD` = ROUND(VND / **tỉ giá** × (1 + **% cộng thêm** / 100), 2) (ban đầu 26,266 và 5% = Excel `=ROUND(E/$H$1*1.05,2)`), định dạng kế toán `$`. Tỉ giá và % cộng thêm là giá trị **lúc tính** của từng item (`calc_data`); nhiều bảng giá → thêm 2 cột `Tỉ giá (VND/USD)`, `Cộng thêm khi quy đổi USD (%)` cho từng dòng. Có AutoFilter, cố định dòng header.
 
 **2 tab trên trang kết quả** (giống 2 sheet của file Excel): **Bảng tính giá** (bảng ở trên) và **Giá bán kinh doanh** (sheet "Tỉ giá") — cùng cột Item / Item Name (DWG No) / Lot / VND / USD, ngay trên bảng có dòng "Tỉ giá: 1 USD = 26,266 VND", header dòng trên chỉ ghi "+5%" trên cột USD; mỗi item ngăn cách bằng viền đậm. Tab đang xem lưu trên URL (`#pane-rate`) nên F5 vẫn giữ tab. Công thức USD dùng chung `PricingConfig.UsdOf` cho web và Excel.
 
@@ -374,7 +378,7 @@ Header có **2 dòng** (theo mẫu Excel). Dòng trên: "Giá gốc" trên cột
 
 | Cột | Dữ liệu |
 |---|---|
-| Item | `item.Item_no` (link sang chi tiết Product) |
+| Item | `item.Item_no` (link sang chi tiết Product); từ phiên bản 2 kèm phiên bản `ABC-001 (R2)`, cả trên web và Excel |
 | Mã bản vẽ | `item.dwg_no` |
 | Giá gốc — Đơn giá sản xuất tại ADV(VND) (1PCS) | ROUND(NVL + nhân công + công đoạn, -2) — làm tròn trăm đồng, giống Excel `=ROUND(SUM($K:$M),-2)`; phía trên tiêu đề ghi "Giá gốc". Thiếu một trong 3 chi phí → để trống |
 | Đơn giá sản xuất tại ADV(VND) (1PCS), (2PCS), (5PCS), (10PCS), (20PCS) | **Làm tròn theo trăm đồng** như `ROUND(x, -2)` của Excel (271,350 → 271,400): mỗi cột = ROUND(Giá gốc đã làm tròn × %, -2), giống Excel `=ROUND($I$8*$F2718,-2)`. Vd. N36691302: tổng 176,153 → Giá gốc 176,200 → 1PCS 176,200 → 97,5% 171,800 → 95% 167,400. Mặc định 100% / 97,50% / 97,50% / 95,00% / 95,00%, % hiện phía trên tiêu đề cột. Tính khi hiển thị (không lưu). Số cột và % khai báo ở `BomResultViewModel.PriceTiers` |
@@ -398,11 +402,11 @@ Master data **chỉ xem**: mỗi lần mở trang gọi thẳng store **`QES.dbo
 
 ### 5.9. Lịch sử tính — `/History`
 
-Tra cứu các item **đã tính** (`results_cost` JOIN `item`), chỉ xem. Mỗi dòng một item (mỗi item chỉ tính 1 lần).
+Tra cứu các item **đã tính** (`results_cost` JOIN `item`), chỉ xem. Mỗi dòng một item (mỗi phiên bản chỉ tính 1 lần): cùng mã tính lại qua phiên bản mới (6.6) → mỗi phiên bản một dòng, cột Item ghi `ABC-001 (R2)` từ phiên bản 2.
 
 - Cột: (ô chọn), Item, Mã bản vẽ, Giá gốc (ROUND(tổng 3 chi phí, -2), như trang kết quả), Chi phí NVL, Chi phí nhân công, Chi phí công đoạn, Ngày tính (giờ Việt Nam), Người tính, link **Xem** (mở `/Bom/Result?itemIds={id}`).
 - "Hiển thị N dòng" (10 / 25 / 50 / 100, mặc định 25); **Ngày tính từ … đến …** (ô ngày, đổi là lọc ngay; tính theo ngày giờ Việt Nam, cả 2 đầu: `[từ 00:00, đến + 1 ngày 00:00)` đổi sang UTC); **Tìm kiếm** theo Item / Mã bản vẽ; nút **Bỏ lọc** khi đang lọc. Kiểu phân trang như trang BOM; trang vượt quá → về trang cuối.
-- Sắp xếp được mọi cột (trừ ô chọn / Xem). Mặc định **mới tính nằm trên** (`create_at` giảm dần); thứ tự phụ `create_at` giảm dần rồi Item.
+- Sắp xếp được mọi cột (trừ ô chọn / Xem); sắp theo Item = theo mã rồi số phiên bản (cùng chiều). Mặc định **mới tính nằm trên** (`create_at` giảm dần); thứ tự phụ `create_at` giảm dần rồi Item.
 - **Xem nhiều item**: tick dòng (ô chọn tất cả cho trang hiện tại, trạng thái lửng khi chọn một phần) → nút **Xem kết quả** mở `/Bom/Result?itemIds=…`, nút **Xuất Excel** tải file Excel các item đã chọn (`/Bom/Export`, xem 5.7). Chặn khi chưa chọn dòng nào hoặc quá 100 item. Không giữ lựa chọn khi chuyển trang / quay lại.
 - Không có nút sửa / xóa / tính lại (kết quả cố định).
 
@@ -445,9 +449,9 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 
 | Bảng | Ràng buộc |
 |---|---|
-| `item` | `Item_no` bắt buộc, ≤ 50 ký tự, **duy nhất**; `dwg_no` ≤ 50; `description` ≤ 255 |
+| `item` | `Item_no` bắt buộc, ≤ 50 ký tự; `revision` ≥ 1 (mặc định 1); cặp (`Item_no`, `revision`) **duy nhất** — mỗi phiên bản một dòng (6.6); `dwg_no` ≤ 50; `description` ≤ 255. Item **đã tính** (có `results_cost`) chỉ đọc: không sửa / xóa item, không thêm / sửa / xóa `wo_config`, `material_item` của nó |
 | `material_item` | Item phải tồn tại; `material_no` bắt buộc, ≤ 50 ký tự; cặp (`Item_id`, `material_no`) **duy nhất**; `weight`, `bom` để trống được, hoặc là số ≥ 0, tối đa 6 chữ số thập phân, ≤ 999999999999.999999 |
-| `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); `create_by` = người tính (tạm thời `admin`); `calc_data` = JSON dữ liệu lúc tính (5.6), ghi cùng lúc, không sửa |
+| `results_cost` | Chỉ ghi qua nút Tính ở trang BOM; item phải tồn tại, có vật tư và đủ cả 3 chi phí; `item_id` **duy nhất** — mỗi item (phiên bản) chỉ tính 1 lần, không cập nhật / xóa (không có `update_at`); tính lại = phiên bản mới (6.6); `create_by` = người tính (tạm thời `admin`); `calc_data` = JSON dữ liệu lúc tính (5.6), ghi cùng lúc, không sửa |
 | `system_config` | Chỉ ghi qua trang Cấu hình (5.10): thêm dòng, không sửa / xóa; `labor_rate`, `usd_rate` > 0; `usd_markup` 0 – 100 (%); giá trị làm tròn 6 chữ số thập phân |
 | `station` | `station_code` bắt buộc, ≤ 50, **duy nhất**, không đổi sau khi tạo; `station_name` bắt buộc, ≤ 100; `description` ≤ 255 |
 | `station_cost_history` | Chỉ ghi qua trang Stations (Thêm có giá, Sửa đổi giá — 5.4); trạm phải tồn tại; `station_cost` bắt buộc, 0 – 999999999999, tối đa 16 chữ số thập phân (lưu đủ, không làm tròn); mỗi trạm **tối đa 1 dòng `is_activate = 1`**; không sửa giá trị / thời điểm, không xóa — chỉ đổi `is_activate` 1 → 0 khi có giá mới; `create_by` = người sửa (tạm thời `admin`) |
@@ -465,8 +469,8 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 
 | Xóa | Hành vi |
 |---|---|
-| `item` | Xóa luôn các `material_item` của item (cùng transaction). Còn `wo_config` → báo lỗi, không xóa |
-| `material_item`, `wo_config` | Xóa trực tiếp |
+| `item` | Xóa luôn các `material_item` của item (cùng transaction). Item đã tính hoặc còn `wo_config` → báo lỗi, không xóa. Xóa phiên bản mới nhất (chưa tính) → phiên bản trước lại là phiên bản mới nhất; lần upload sau so với phiên bản đó (6.6) |
+| `material_item`, `wo_config` | Xóa trực tiếp (item chưa tính) |
 | `station` | Không xóa trên giao diện; dùng Tạm dừng (`isactive` = 0) |
 | `station_cost_history` | Không xóa (giữ toàn bộ lịch sử giá) |
 
@@ -479,14 +483,14 @@ no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024
 ```
 
 - **Header** phải **đủ các cột**: `item_no`, `dwg_no` và cột của **mọi trạm đang hoạt động** (Metal002 … Metal024 theo danh sách công đoạn). Tên cột được bỏ khoảng trắng hai đầu, so khớp không phân biệt hoa / thường. Cột cố định: `no`, `name`, `item_no`, `dwg_no`, `total_h`, `classify` (chỉ `item_no`, `dwg_no` bắt buộc). Cột có tiêu đề rỗng bị bỏ qua. **Mọi cột còn lại là mã trạm** (`station_code`). Lỗi file (dòng 1): thiếu cột (`Thiếu cột "dwg_no".`, `Thiếu cột trạm: "Metal005", "Metal006".`), mã không có trong bảng `station`, cột trạm lặp lại. Cột của trạm đang ngưng không bắt buộc. Có lỗi header thì dừng, chưa kiểm tra các dòng dữ liệu.
-- **Mỗi dòng phải đủ giá trị**: `item_no` bắt buộc, ≤ 50 ký tự, không trùng trong cùng file; `dwg_no` **bắt buộc**, ≤ 50. Tìm item theo `item_no`: chưa có thì tạo, có rồi thì cập nhật `dwg_no` theo file.
+- **Mỗi dòng phải đủ giá trị**: `item_no` bắt buộc, ≤ 50 ký tự, không trùng trong cùng file; `dwg_no` **bắt buộc**, ≤ 50. So với **phiên bản mới nhất** của `item_no` (6.6): chưa có mã → tạo item (R1); phiên bản mới nhất chưa tính → cập nhật tại chỗ `dwg_no` và công đoạn theo file; đã tính → tạo phiên bản mới: `dwg_no` và công đoạn tại các trạm có cột trong file lấy theo file, `description`, công đoạn tại trạm không có cột trong file và toàn bộ vật tư chép từ phiên bản trước.
 - **Ô giao giữa item và trạm**:
   - **Trống tại trạm đang hoạt động → lỗi dòng** ("không được để trống."; item không qua trạm thì nhập `0`). Trống tại trạm đang ngưng được chấp nhận (= 0).
   - `0` → item **không đi qua** trạm → xóa `wo_config` nếu đang có (kể cả ở trạm đang ngưng).
   - `> 0` → tạo / cập nhật `wo_config` với `time` = **đúng giá trị ô** (phút, không làm tròn, tối đa 999999.9999 và 4 chữ số thập phân).
   - Âm, không phải số, vượt giới hạn trên → lỗi dòng.
   - `> 0` tại trạm đang ngưng → lỗi dòng, kể cả khi bằng đúng time đang lưu (muốn import phải bật lại trạm hoặc để 0 / trống).
-- Đồng bộ công đoạn tại các trạm **có cột trong file** (đã gồm mọi trạm đang hoạt động); công đoạn của item tại trạm đang ngưng không có cột trong file được giữ nguyên.
+- Đồng bộ công đoạn tại các trạm **có cột trong file** (đã gồm mọi trạm đang hoạt động); công đoạn của item tại trạm đang ngưng không có cột trong file được giữ nguyên (phiên bản mới: chép từ phiên bản trước).
 - `no`, `name`, `total_h`, `classify` không lưu. `total_h` (giờ) = Σ time ÷ 60.
 
 ### 6.4. Import file BOM → `material_item`
@@ -500,13 +504,15 @@ item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 
 - Header phải **đủ các cột** `item_no`, `dwg_no`, `material_item`, `weight`, `bom` (thiếu → `Thiếu cột "weight".`, lỗi file, dừng ngay).
 - **Mỗi dòng phải đủ 4 giá trị** (ô trống → lỗi "không được để trống"):
-  - `item_no`: item phải **đã có** (từ import capacity); import BOM không tạo item.
-  - `dwg_no`: phải khớp với mã bản vẽ của item.
+  - `item_no`: item phải **đã có** (từ import capacity); import BOM không tạo mã item mới (chỉ tạo phiên bản mới của item đã tính, xem dưới).
+  - `dwg_no`: phải khớp với mã bản vẽ của **phiên bản mới nhất** của item.
   - `material_item` → `material_no` (≤ 50 ký tự).
   - `bom`: lưu đúng giá trị (số ≥ 0, ≤ 6 chữ số thập phân, ≤ 999999999999.999999).
 - Giá trị `weight` **không bắt buộc** (cột vẫn phải có): ô trống → khối lượng phôi để trống (vd. vật tư phụ như tán, ốc). Ô có giá trị thì vẫn phải là số hợp lệ như `bom` (không phải số / âm / quá giới hạn → lỗi dòng).
 - So khớp `item_no`, `dwg_no`, `material_item` không phân biệt hoa / thường, kể cả khi kiểm tra lặp. Vật tư chỉ khác hoa / thường so với dữ liệu đang có được coi là cùng vật tư: `material_no` được đổi theo file và tính là "cập nhật".
-- Với mỗi item có trong file: vật tư mới → tạo; đã có → cập nhật nếu khác; vật tư cũ **không còn trong file → xóa**.
+- Với mỗi item có trong file, so với **phiên bản mới nhất** (6.6):
+  - Chưa tính → cập nhật tại chỗ: vật tư mới → tạo; đã có → cập nhật nếu khác; vật tư cũ **không còn trong file → xóa**.
+  - Đã tính → tạo phiên bản mới: vật tư theo file; `dwg_no`, `description` và toàn bộ công đoạn chép từ phiên bản trước.
 - Cùng item mà `material_item` lặp lại → lỗi dòng. `qty`, `material_name`, `material_information` chưa lưu.
 
 ### 6.5. Quy tắc chung khi import
@@ -521,7 +527,37 @@ item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 - File không có nội dung → "File rỗng.". File chỉ có header (hoặc header + dòng trống) → "File không có dòng dữ liệu nào (chỉ có dòng tiêu đề)." ở dòng 1.
 - Không lỗi → ghi tất cả trong **một transaction**.
 - File là nguồn dữ liệu chuẩn cho các item có trong file; item không có trong file không bị ảnh hưởng.
-- Kết quả: số tạo mới / cập nhật / xóa / không đổi ("cập nhật" chỉ tính khi giá trị thật sự thay đổi).
+- Trang kiểm tra liệt kê cách xử lý từng item (bảng **Xử lý item**, 5.5): Tạo mới / Cập nhật / Tạo phiên bản mới / Không đổi, kèm các chỗ thay đổi ("Cập nhật" chỉ khi giá trị thật sự thay đổi). Thông báo sau khi import chỉ ghi số dòng hợp lệ.
+
+### 6.6. Phiên bản item
+
+Một mã item (`Item_no`) có thể có **nhiều phiên bản** (`item.revision` = 1, 2, 3…). Mỗi phiên bản là **một dòng `item` riêng** (Id riêng) với công đoạn (`wo_config`), vật tư (`material_item`) và kết quả tính (`results_cost`) riêng. Mục đích: item đã tính mà cần tính lại (đổi năng lực, đổi BOM, hoặc chỉ để tính theo giá hiện tại) thì báo giá cũ vẫn giữ nguyên.
+
+- **Đã tính = khóa**: phiên bản có dòng `results_cost` không hiện ở trang BOM nữa (5.6), chỉ xem ở Products (5.3), xem kết quả ở Lịch sử tính (5.9).
+- **Muốn tính lại** → upload file capacity hoặc BOM có mã đó, **kể cả không thay đổi gì** → tạo phiên bản mới chưa tính, hiện lại ở trang BOM để Tính.
+- Upload so với **phiên bản mới nhất** của mã (`revision` lớn nhất):
+
+| Phiên bản mới nhất | File so với phiên bản đó | Xử lý (bảng Xử lý item, 5.5) |
+|---|---|---|
+| Chưa có mã | — | **Tạo mới** R1 (chỉ import capacity; import BOM báo lỗi item không tồn tại) |
+| Chưa tính | Có thay đổi | **Cập nhật (chưa tính)**: sửa tại chỗ, không tạo phiên bản |
+| Chưa tính | Không đổi | **Không đổi**: không ghi gì |
+| Đã tính | Có hoặc không thay đổi | **Tạo phiên bản mới** R(n+1); Rn và kết quả của nó giữ nguyên |
+
+- Dữ liệu của phiên bản mới R(n+1):
+
+| | Import capacity | Import BOM |
+|---|---|---|
+| `dwg_no` | Theo file | Chép từ Rn |
+| `description` | Chép từ Rn | Chép từ Rn |
+| `wo_config` | Trạm có cột trong file: theo file (`0` / trống → không có công đoạn); trạm không có cột trong file (đang ngưng): chép từ Rn | Chép toàn bộ từ Rn |
+| `material_item` | Chép toàn bộ từ Rn | Theo file |
+
+- Mỗi mã có **tối đa một phiên bản chưa tính** và đó luôn là phiên bản mới nhất, nên trang BOM hiện tối đa một phiên bản mỗi mã.
+- **Hiển thị**: từ R2 ghi kèm phiên bản `ABC-001 (R2)` (Products, BOM, kết quả + Excel, Lịch sử tính, thông báo); R1 chỉ ghi mã (như trước khi có phiên bản). Trang chi tiết Product luôn ghi phiên bản (`R1`, `R2`…). Products liệt kê mọi phiên bản.
+- **Item No** chỉ sửa được ở R1 (khi R1 chưa tính thì chưa có phiên bản nào khác); từ R2 giữ chung mã với các phiên bản trước.
+- **Xóa** phiên bản mới nhất (chưa tính, 6.2) → phiên bản trước thành mới nhất; lần upload sau so với phiên bản đó (đã tính → lại tạo R(n+1), số phiên bản được dùng lại).
+- **Xác nhận import**: cách xử lý từng item được chụp ở bước kiểm tra (`plan`, 5.5); lúc ghi phân loại lại, khác đi (vd. item vừa được tính ở tab khác) → không ghi gì, phải upload lại. Hai lần upload cùng tạo một phiên bản → UNIQUE (`Item_no`, `revision`) chặn, rollback.
 
 ## 7. Quy ước MVC
 
@@ -543,7 +579,7 @@ Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang B
 | POST | `/Stations/SetActive` | Tạm dừng / kích hoạt lại (form: `id`, `active`, `returnUrl`) |
 | GET | `/Import?type=capacity\|bom` | Trang Upload File, mở sẵn tab theo `type` (mặc định capacity) |
 | GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu); thêm `&format=csv` → bản `.csv` |
-| POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước |
+| POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước (Confirm form: `token`, `type`, `plan`) |
 | POST | `/Import/Cancel` | Hủy sau bước Preview: xóa file tạm |
 | GET | `/Bom` | Chi tiết BOM (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`) |
 | POST | `/Bom/Calculate` | Nút Tính (form: `itemIds`, `returnUrl`): thêm `results_cost` cho item đủ chi phí (mỗi item 1 lần) rồi chuyển sang trang kết quả |

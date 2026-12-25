@@ -2,7 +2,10 @@
 @using System.Text.Json
 @{
     var item = Model.Item;
-    ViewData["Title"] = L["Product.DetailsTitle", item.ItemNo].Value;
+    var itemNo = Fmt.ItemNo(item.ItemNo, item.Revision);
+    // Item đã tính: chỉ xem (không sửa / xóa item, công đoạn, vật tư); upload file mới để tạo phiên bản mới.
+    var locked = item.Calculated;
+    ViewData["Title"] = L["Product.DetailsTitle", itemNo].Value;
     var totalTime = Model.WoConfigs.Sum(w => w.Time);
 }
 @functions {
@@ -12,17 +15,28 @@
 }
 
 <div class="page-header">
-    <h1>@L["Product.DetailsHeading", item.ItemNo]</h1>
+    <h1>@L["Product.DetailsHeading", itemNo]</h1>
     <div class="d-flex flex-wrap gap-2">
-        <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> @L["Common.Edit"]</a>
-        <form method="post" asp-action="Delete" asp-route-id="@item.Id" class="d-inline"
-              data-confirm="@L["Product.ConfirmDelete", item.ItemNo]" onsubmit="return confirm(this.dataset.confirm)">
-            <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = item.Id })" />
-            <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
-        </form>
+        @if (!locked)
+        {
+            <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> @L["Common.Edit"]</a>
+            <form method="post" asp-action="Delete" asp-route-id="@item.Id" class="d-inline"
+                  data-confirm="@L["Product.ConfirmDelete", itemNo]" onsubmit="return confirm(this.dataset.confirm)">
+                <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = item.Id })" />
+                <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
+            </form>
+        }
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> @L["Common.Back"]</a>
     </div>
 </div>
+
+@if (locked)
+{
+    <div class="alert alert-secondary">
+        <i class="bi bi-lock"></i> @L["Product.LockedNote"]
+        <a asp-controller="Bom" asp-action="Result" asp-route-itemIds="@item.Id" class="alert-link ms-1">@L["History.ViewResults"]</a>
+    </div>
+}
 
 @* ---------- Thông tin item ---------- *@
 <div class="card mb-4">
@@ -32,6 +46,14 @@
                 <dl class="row mb-0">
                     <dt class="col-sm-3">@L["Field.ItemNo"]</dt>
                     <dd class="col-sm-9 fw-semibold">@item.ItemNo</dd>
+                    <dt class="col-sm-3">@L["Field.Revision"]</dt>
+                    <dd class="col-sm-9">
+                        @($"R{item.Revision}")
+                        @if (locked)
+                        {
+                            <span class="badge bg-secondary ms-1">@L["Product.Calculated"]</span>
+                        }
+                    </dd>
                     <dt class="col-sm-3">@L["Field.DwgNo"]</dt>
                     <dd class="col-sm-9">@item.DwgNo</dd>
                     <dt class="col-sm-3">@L["Field.Description"]</dt>
@@ -74,14 +96,17 @@
                         <th>@L["Field.StationCode"]</th>
                         <th>@L["Field.StationName"]</th>
                         <th class="num">@L["Field.TimeMinutes"]</th>
-                        <th class="text-end">@L["Common.Actions"]</th>
+                        @if (!locked)
+                        {
+                            <th class="text-end">@L["Common.Actions"]</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.WoConfigs.Count == 0)
                     {
                         <tr>
-                            <td colspan="4" class="text-center text-muted py-3">@L["WoConfig.Empty"]</td>
+                            <td colspan="@(locked ? 3 : 4)" class="text-center text-muted py-3">@L["WoConfig.Empty"]</td>
                         </tr>
                     }
                     @foreach (var w in Model.WoConfigs)
@@ -96,18 +121,21 @@
                             </td>
                             <td>@w.StationName</td>
                             <td class="num">@Fmt.Num(w.Time)</td>
-                            <td class="text-end text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary"
-                                        data-bs-toggle="modal" data-bs-target="#woEditModal"
-                                        data-values="@(Data(("EditWo.Id", w.Id.ToString()), ("EditWo.Time", Fmt.Num(w.Time)), ("station", w.StationCode + " - " + w.StationName)))">
-                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
-                                </button>
-                                <form method="post" asp-action="DeleteWoConfig" asp-route-id="@w.Id" class="d-inline"
-                                      data-confirm="@L["WoConfig.ConfirmDelete", w.StationCode ?? ""]" onsubmit="return confirm(this.dataset.confirm)">
-                                    <input type="hidden" name="itemId" value="@item.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
-                                </form>
-                            </td>
+                            @if (!locked)
+                            {
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal" data-bs-target="#woEditModal"
+                                            data-values="@(Data(("EditWo.Id", w.Id.ToString()), ("EditWo.Time", Fmt.Num(w.Time)), ("station", w.StationCode + " - " + w.StationName)))">
+                                        <i class="bi bi-pencil"></i> @L["Common.Edit"]
+                                    </button>
+                                    <form method="post" asp-action="DeleteWoConfig" asp-route-id="@w.Id" class="d-inline"
+                                          data-confirm="@L["WoConfig.ConfirmDelete", w.StationCode ?? ""]" onsubmit="return confirm(this.dataset.confirm)">
+                                        <input type="hidden" name="itemId" value="@item.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
+                                    </form>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -120,21 +148,24 @@
                                 @L["Product.Minutes", Fmt.Num(totalTime)]
                                 <span class="text-muted small fw-normal">· @L["Product.Hours", Fmt.Hours(totalTime)]</span>
                             </td>
-                            <td></td>
+                            @if (!locked)
+                            {
+                                <td></td>
+                            }
                         </tr>
                     </tfoot>
                 }
             </table>
         </div>
 
-        @if (Model.AvailableStations.Count == 0)
+        @if (!locked && Model.AvailableStations.Count == 0)
         {
             <div class="text-muted small">
                 <i class="bi bi-info-circle"></i>
                 @L["WoConfig.NoAvailableStations"]
             </div>
         }
-        else
+        else if (!locked)
         {
             <form asp-action="AddWoConfig" method="post" class="row g-2 align-items-end">
                 <input type="hidden" asp-for="NewWo.ItemId" />
@@ -175,14 +206,17 @@
                         <th>@L["Field.MaterialNo"]</th>
                         <th class="num">@L["Field.Weight"]</th>
                         <th class="num">@L["Field.Bom"]</th>
-                        <th class="text-end">@L["Common.Actions"]</th>
+                        @if (!locked)
+                        {
+                            <th class="text-end">@L["Common.Actions"]</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
                     @if (Model.Materials.Count == 0)
                     {
                         <tr>
-                            <td colspan="4" class="text-center text-muted py-3">@L["Material.Empty"]</td>
+                            <td colspan="@(locked ? 3 : 4)" class="text-center text-muted py-3">@L["Material.Empty"]</td>
                         </tr>
                     }
                     @foreach (var m in Model.Materials)
@@ -191,49 +225,55 @@
                             <td>@m.MaterialNo</td>
                             <td class="num">@Fmt.Num(m.Weight)</td>
                             <td class="num">@Fmt.Num(m.Bom)</td>
-                            <td class="text-end text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary"
-                                        data-bs-toggle="modal" data-bs-target="#materialEditModal"
-                                        data-values="@(Data(("EditMaterial.Id", m.Id.ToString()), ("EditMaterial.MaterialNo", m.MaterialNo), ("EditMaterial.Weight", Fmt.Num(m.Weight)), ("EditMaterial.Bom", Fmt.Num(m.Bom))))">
-                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
-                                </button>
-                                <form method="post" asp-action="DeleteMaterial" asp-route-id="@m.Id" class="d-inline"
-                                      data-confirm="@L["Material.ConfirmDelete", m.MaterialNo]" onsubmit="return confirm(this.dataset.confirm)">
-                                    <input type="hidden" name="itemId" value="@item.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
-                                </form>
-                            </td>
+                            @if (!locked)
+                            {
+                                <td class="text-end text-nowrap">
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal" data-bs-target="#materialEditModal"
+                                            data-values="@(Data(("EditMaterial.Id", m.Id.ToString()), ("EditMaterial.MaterialNo", m.MaterialNo), ("EditMaterial.Weight", Fmt.Num(m.Weight)), ("EditMaterial.Bom", Fmt.Num(m.Bom))))">
+                                        <i class="bi bi-pencil"></i> @L["Common.Edit"]
+                                    </button>
+                                    <form method="post" asp-action="DeleteMaterial" asp-route-id="@m.Id" class="d-inline"
+                                          data-confirm="@L["Material.ConfirmDelete", m.MaterialNo]" onsubmit="return confirm(this.dataset.confirm)">
+                                        <input type="hidden" name="itemId" value="@item.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
+                                    </form>
+                                </td>
+                            }
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
 
-        <form asp-action="AddMaterial" method="post" class="row g-2 align-items-end">
-            <input type="hidden" asp-for="NewMaterial.ItemId" />
-            <div class="col-md-4">
-                <label asp-for="NewMaterial.MaterialNo" class="form-label small mb-1"></label>
-                <input asp-for="NewMaterial.MaterialNo" class="form-control" maxlength="50" />
-            </div>
-            <div class="col-md-2">
-                <label asp-for="NewMaterial.Weight" class="form-label small mb-1"></label>
-                <input asp-for="NewMaterial.Weight" type="number" step="any" min="0" class="form-control"
-                       placeholder="@L["Product.Example", "17.2"]" data-msg-min="@L["Validation.NonNegative", L["Field.Weight"].Value]" />
-            </div>
-            <div class="col-md-2">
-                <label asp-for="NewMaterial.Bom" class="form-label small mb-1"></label>
-                <input asp-for="NewMaterial.Bom" type="number" step="any" min="0" class="form-control"
-                       placeholder="@L["Product.Example", "0.81624"]" data-msg-min="@L["Validation.NonNegative", L["Field.Bom"].Value]" />
-            </div>
-            <div class="col-auto">
-                <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> @L["Material.Add"]</button>
-            </div>
-            <div class="col-12">
-                <span asp-validation-for="NewMaterial.MaterialNo" class="text-danger small d-block"></span>
-                <span asp-validation-for="NewMaterial.Weight" class="text-danger small d-block"></span>
-                <span asp-validation-for="NewMaterial.Bom" class="text-danger small d-block"></span>
-            </div>
-        </form>
+        @if (!locked)
+        {
+            <form asp-action="AddMaterial" method="post" class="row g-2 align-items-end">
+                <input type="hidden" asp-for="NewMaterial.ItemId" />
+                <div class="col-md-4">
+                    <label asp-for="NewMaterial.MaterialNo" class="form-label small mb-1"></label>
+                    <input asp-for="NewMaterial.MaterialNo" class="form-control" maxlength="50" />
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="NewMaterial.Weight" class="form-label small mb-1"></label>
+                    <input asp-for="NewMaterial.Weight" type="number" step="any" min="0" class="form-control"
+                           placeholder="@L["Product.Example", "17.2"]" data-msg-min="@L["Validation.NonNegative", L["Field.Weight"].Value]" />
+                </div>
+                <div class="col-md-2">
+                    <label asp-for="NewMaterial.Bom" class="form-label small mb-1"></label>
+                    <input asp-for="NewMaterial.Bom" type="number" step="any" min="0" class="form-control"
+                           placeholder="@L["Product.Example", "0.81624"]" data-msg-min="@L["Validation.NonNegative", L["Field.Bom"].Value]" />
+                </div>
+                <div class="col-auto">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> @L["Material.Add"]</button>
+                </div>
+                <div class="col-12">
+                    <span asp-validation-for="NewMaterial.MaterialNo" class="text-danger small d-block"></span>
+                    <span asp-validation-for="NewMaterial.Weight" class="text-danger small d-block"></span>
+                    <span asp-validation-for="NewMaterial.Bom" class="text-danger small d-block"></span>
+                </div>
+            </form>
+        }
     </div>
 </div>
 

@@ -14,7 +14,16 @@
             <div class="row g-3">
                 <div class="col-md-6">
                     <label asp-for="ItemNo" class="form-label">@Html.DisplayNameFor(m => m.ItemNo) <span class="text-danger">*</span></label>
-                    <input asp-for="ItemNo" class="form-control" maxlength="50" autofocus />
+                    @* Từ phiên bản 2: giữ mã của phiên bản trước (server cũng không đổi). *@
+                    @if (Model.Revision > 1)
+                    {
+                        <input asp-for="ItemNo" class="form-control" readonly />
+                        <div class="form-text">@L["Product.ItemNoFixed", Model.Revision]</div>
+                    }
+                    else
+                    {
+                        <input asp-for="ItemNo" class="form-control" maxlength="50" autofocus />
+                    }
                     <span asp-validation-for="ItemNo" class="text-danger small"></span>
                 </div>
                 <div class="col-md-6">

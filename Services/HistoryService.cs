@@ -37,14 +37,17 @@ public class HistoryService(AppDbContext db)
 
         var rows = query.Select(x => new HistoryRowDto
         {
-            ItemId = x.i.Id, ItemNo = x.i.ItemNo, DwgNo = x.i.DwgNo,
+            ItemId = x.i.Id, ItemNo = x.i.ItemNo, Revision = x.i.Revision, DwgNo = x.i.DwgNo,
             MaterialCost = x.r.MaterialCost, LaborCost = x.r.LaborCost, ProcessCost = x.r.ProcessCost,
             CreateAt = x.r.CreateAt, CreateBy = x.r.CreateBy,
         });
 
         var sorted = q.SortKey switch
         {
-            "itemno" => rows.OrderByDir(x => x.ItemNo, q.Desc),
+            // Các phiên bản của cùng mã item nằm liền nhau, theo số phiên bản.
+            "itemno" => q.Desc
+                ? rows.OrderByDescending(x => x.ItemNo).ThenByDescending(x => x.Revision)
+                : rows.OrderBy(x => x.ItemNo).ThenBy(x => x.Revision),
             "dwgno" => rows.OrderByDir(x => x.DwgNo, q.Desc),
             "baseprice" => rows.OrderByDir(x => x.MaterialCost + x.LaborCost + x.ProcessCost, q.Desc),
             "materialcost" => rows.OrderByDir(x => x.MaterialCost, q.Desc),

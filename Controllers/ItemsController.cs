@@ -1,3 +1,4 @@
+using QES.Helpers;
 using QES.Models;
 using QES.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -53,7 +54,8 @@ public class ItemsController(ItemService items) : AppController
     {
         try
         {
-            return View(ItemFormModel.From(await items.GetByIdAsync(id)));
+            var item = await items.GetByIdAsync(id);
+            return item.Calculated ? Locked(item) : View(ItemFormModel.From(item));
         }
         catch (NotFoundException)
         {
@@ -65,11 +67,15 @@ public class ItemsController(ItemService items) : AppController
     public async Task<IActionResult> Edit(int id, ItemFormModel form)
     {
         form.Id = id;
-        if (!ModelState.IsValid) return View(form);
         try
         {
+            var item = await items.GetByIdAsync(id);
+            if (item.Calculated) return Locked(item);
+            form.Revision = item.Revision;
+            if (!ModelState.IsValid) return View(form);
+
             var updated = await items.UpdateAsync(id, form);
-            Success(L["Product.Updated", updated.ItemNo]);
+            Success(L["Product.Updated", Fmt.ItemNo(updated.ItemNo, updated.Revision)]);
             return RedirectToAction(nameof(Details), new { id });
         }
         catch (NotFoundException)
@@ -92,7 +98,7 @@ public class ItemsController(ItemService items) : AppController
         {
             var item = await items.GetByIdAsync(id);
             await items.DeleteAsync(id);
-            Success(L["Product.Deleted", item.ItemNo]);
+            Success(L["Product.Deleted", Fmt.ItemNo(item.ItemNo, item.Revision)]);
         }
         catch (NotFoundException ex)
         {
@@ -211,6 +217,13 @@ public class ItemsController(ItemService items) : AppController
             }
         }
         return RedirectToAction(nameof(Details), new { id = itemId });
+    }
+
+    /// Item đã tính không sửa được → về trang chi tiết kèm thông báo.
+    private IActionResult Locked(ItemDto item)
+    {
+        Error(L["Product.Locked", Fmt.ItemNo(item.ItemNo, item.Revision)]);
+        return RedirectToAction(nameof(Details), new { id = item.Id });
     }
 
     /// Bản ghi con phải thuộc đúng item đang xem.

@@ -29,11 +29,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             b.ToTable("item");
             b.Property(x => x.Id).HasColumnName("Id");
             b.Property(x => x.ItemNo).HasColumnName("Item_no").HasMaxLength(50).IsRequired();
+            b.Property(x => x.Revision).HasColumnName("revision");
             b.Property(x => x.DwgNo).HasColumnName("dwg_no").HasMaxLength(50);
             b.Property(x => x.Description).HasColumnName("description").HasMaxLength(255);
             b.Property(x => x.CreateAt).HasColumnName("create_at");
             b.Property(x => x.UpdateAt).HasColumnName("update_at");
-            b.HasIndex(x => x.ItemNo).IsUnique();
+            b.HasIndex(x => new { x.ItemNo, x.Revision }).IsUnique().HasDatabaseName("UQ_item_Item_no_revision");
         });
 
         mb.Entity<MaterialItem>(b =>

@@ -89,12 +89,13 @@
                     }
                     @foreach (var r in Model.Rows)
                     {
+                        var itemNo = Fmt.ItemNo(r.ItemNo, r.Revision);
                         <tr>
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input row-check" autocomplete="off" form="viewForm"
-                                       name="itemIds" value="@r.ItemId" aria-label="@L["History.SelectItem", r.ItemNo]" />
+                                       name="itemIds" value="@r.ItemId" aria-label="@L["History.SelectItem", itemNo]" />
                             </td>
-                            <td class="text-nowrap">@r.ItemNo</td>
+                            <td class="text-nowrap">@itemNo</td>
                             <td class="text-nowrap">@r.DwgNo</td>
                             <td class="num">@Fmt.Money(BomResultViewModel.BasePriceOf(r.CostSum))</td>
                             <td class="num">@Fmt.Money(r.MaterialCost)</td>

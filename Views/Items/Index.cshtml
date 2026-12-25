@@ -59,8 +59,15 @@
                     }
                     @foreach (var x in Model.Items)
                     {
+                        var itemNo = Fmt.ItemNo(x.ItemNo, x.Revision);
                         <tr>
-                            <td><a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@x.ItemNo</a></td>
+                            <td class="text-nowrap">
+                                <a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@itemNo</a>
+                                @if (x.Calculated)
+                                {
+                                    <span class="badge bg-secondary ms-1">@L["Product.Calculated"]</span>
+                                }
+                            </td>
                             <td>@x.DwgNo</td>
                             <td class="text-truncate" style="max-width: 320px" title="@x.Description">@x.Description</td>
                             <td class="num">@x.StationCount</td>
@@ -70,16 +77,24 @@
                             </td>
                             <td class="num">@x.MaterialCount</td>
                             <td class="text-end text-nowrap">
-                                <a asp-action="Edit" asp-route-id="@x.Id" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-pencil"></i> @L["Common.Edit"]
-                                </a>
-                                <form method="post" asp-action="Delete" asp-route-id="@x.Id" class="d-inline"
-                                      data-confirm="@L["Product.ConfirmDelete", x.ItemNo]" onsubmit="return confirm(this.dataset.confirm)">
-                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">
-                                        <i class="bi bi-trash"></i> @L["Common.Delete"]
-                                    </button>
-                                </form>
+                                @* Item đã tính: chỉ xem; upload file mới để tạo phiên bản mới. *@
+                                @if (x.Calculated)
+                                {
+                                    <span class="text-muted small" title="@L["Product.LockedNote"]"><i class="bi bi-lock"></i> @L["Product.ReadOnly"]</span>
+                                }
+                                else
+                                {
+                                    <a asp-action="Edit" asp-route-id="@x.Id" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-pencil"></i> @L["Common.Edit"]
+                                    </a>
+                                    <form method="post" asp-action="Delete" asp-route-id="@x.Id" class="d-inline"
+                                          data-confirm="@L["Product.ConfirmDelete", itemNo]" onsubmit="return confirm(this.dataset.confirm)">
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                            <i class="bi bi-trash"></i> @L["Common.Delete"]
+                                        </button>
+                                    </form>
+                                }
                             </td>
                         </tr>
                     }

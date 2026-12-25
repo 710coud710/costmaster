@@ -8,16 +8,40 @@ GO
 USE QES;
 GO
 
+-- Một mã item có thể có nhiều phiên bản (revision 1, 2, ...). Item đã tính (có results_cost) không sửa nữa:
+-- upload lại mã đó → thêm phiên bản mới. Upload luôn ghi vào phiên bản mới nhất.
 IF OBJECT_ID('dbo.item') IS NULL
 CREATE TABLE dbo.item (
     Id          INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_item PRIMARY KEY,
     Item_no     NVARCHAR(50)  NOT NULL,
+    revision    INT           NOT NULL CONSTRAINT DF_item_revision DEFAULT 1,   -- phiên bản của mã item: 1, 2, ...
     dwg_no      NVARCHAR(50)  NULL,
     description NVARCHAR(255) NULL,
     create_at   DATETIME      NOT NULL CONSTRAINT DF_item_create_at DEFAULT GETUTCDATE(),
     update_at   DATETIME      NULL,
-    CONSTRAINT UQ_item_Item_no UNIQUE (Item_no)
+    CONSTRAINT UQ_item_Item_no_revision UNIQUE (Item_no, revision)
 );
+GO
+
+-- Nâng cấp DB cũ: thêm cột revision (item đang có = phiên bản 1), đổi ràng buộc duy nhất (Item_no) → (Item_no, revision).
+-- Code mới đọc cột revision: chạy script trước khi chép code mới.
+IF COL_LENGTH('dbo.item', 'revision') IS NULL
+    ALTER TABLE dbo.item ADD revision INT NOT NULL CONSTRAINT DF_item_revision DEFAULT 1;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UQ_item_Item_no_revision' AND object_id = OBJECT_ID('dbo.item'))
+    ALTER TABLE dbo.item ADD CONSTRAINT UQ_item_Item_no_revision UNIQUE (Item_no, revision);
+GO
+-- Bỏ ràng buộc / unique index cũ chỉ trên Item_no (tên tùy cách tạo DB: UQ_item_Item_no, IX_item_Item_no...).
+DECLARE @drop NVARCHAR(MAX) = N'';
+SELECT @drop += CASE WHEN i.is_unique_constraint = 1
+        THEN N'ALTER TABLE dbo.item DROP CONSTRAINT ' + QUOTENAME(i.name) + N'; '
+        ELSE N'DROP INDEX ' + QUOTENAME(i.name) + N' ON dbo.item; ' END
+FROM sys.indexes i
+WHERE i.object_id = OBJECT_ID('dbo.item') AND i.is_unique = 1 AND i.is_primary_key = 0
+  AND NOT EXISTS (SELECT 1 FROM sys.index_columns ic
+                  JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                  WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND c.name <> 'Item_no');
+EXEC (@drop);
 GO
 
 IF OBJECT_ID('dbo.material_item') IS NULL

@@ -13,9 +13,10 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
 
     private IQueryable<ItemDto> ItemQuery() => db.Items.AsNoTracking().Select(x => new ItemDto
     {
-        Id = x.Id, ItemNo = x.ItemNo, DwgNo = x.DwgNo, Description = x.Description,
+        Id = x.Id, ItemNo = x.ItemNo, Revision = x.Revision, DwgNo = x.DwgNo, Description = x.Description,
         CreateAt = x.CreateAt, UpdateAt = x.UpdateAt,
         // Subquery trong cùng câu SQL (không N+1).
+        Calculated = db.ResultCosts.Any(r => r.ItemId == x.Id),
         StationCount = db.WoConfigs.Count(w => w.ItemId == x.Id),
         TotalTime = db.WoConfigs.Where(w => w.ItemId == x.Id).Sum(w => (decimal?)w.Time) ?? 0,
         MaterialCount = db.MaterialItems.Count(m => m.ItemId == x.Id),
@@ -34,7 +35,10 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
 
         query = q.SortKey switch
         {
-            "itemno" => query.OrderByDir(x => x.ItemNo, q.Desc),
+            // Các phiên bản của cùng mã item nằm liền nhau, theo số phiên bản.
+            "itemno" => q.Desc
+                ? query.OrderByDescending(x => x.ItemNo).ThenByDescending(x => x.Revision)
+                : query.OrderBy(x => x.ItemNo).ThenBy(x => x.Revision),
             "dwgno" => query.OrderByDir(x => x.DwgNo, q.Desc),
             "stationcount" => query.OrderByDir(x => x.StationCount, q.Desc),
             "totaltime" => query.OrderByDir(x => x.TotalTime, q.Desc),
@@ -50,23 +54,31 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         => await ItemQuery().FirstOrDefaultAsync(x => x.Id == id)
            ?? throw new NotFoundException(L["Product.NotFoundById", id]);
 
+    /// Item đã tính → ConflictException. Item No chỉ đổi được ở phiên bản 1 (phiên bản sau giữ mã của phiên bản trước).
     public async Task<ItemDto> UpdateAsync(int id, ItemFormModel form)
     {
         var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException(L["Product.NotFoundById", id]);
-        var itemNo = form.ItemNo.Trim();
-        if (await db.Items.AnyAsync(x => x.ItemNo == itemNo && x.Id != id))
-            throw new ConflictException(L["Product.ItemNoExists", itemNo]);
+        await EnsureEditableAsync(id);
+        if (entity.Revision == 1)
+        {
+            // Phiên bản 1 chưa tính là phiên bản duy nhất của mã này, nên chỉ cần không trùng mã item khác.
+            var itemNo = form.ItemNo.Trim();
+            if (await db.Items.AnyAsync(x => x.ItemNo == itemNo && x.Id != id))
+                throw new ConflictException(L["Product.ItemNoExists", itemNo]);
+            entity.ItemNo = itemNo;
+        }
 
-        entity.ItemNo = itemNo;
         entity.DwgNo = form.DwgNo?.Trim();
         entity.Description = form.Description?.Trim();
         await db.SaveChangesAsync();
         return await GetByIdAsync(id);
     }
 
+    /// Item đã tính → ConflictException. Xóa phiên bản mới nhất (chưa tính) → phiên bản trước lại là mới nhất.
     public async Task DeleteAsync(int id)
     {
         var entity = await db.Items.FindAsync(id) ?? throw new NotFoundException(L["Product.NotFoundById", id]);
+        await EnsureEditableAsync(id);
         if (await db.WoConfigs.AnyAsync(w => w.ItemId == id))
             throw new ConflictException(L["Product.DeleteHasWoConfig", entity.ItemNo]);
 
@@ -82,6 +94,20 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
     {
         if (!await db.Items.AnyAsync(i => i.Id == itemId))
             throw new NotFoundException(L["Product.NotFoundById", itemId]);
+    }
+
+    ///
+    /// Item phải còn và chưa tính. Item đã tính (có results_cost) giữ nguyên như lúc tính: không sửa / xóa item,
+    /// công đoạn, vật tư; muốn đổi thì upload file mới → phiên bản mới (ImportService).
+    ///
+    private async Task EnsureEditableAsync(int itemId)
+    {
+        var item = await db.Items.AsNoTracking().Where(i => i.Id == itemId)
+                       .Select(i => new { i.ItemNo, i.Revision, Calculated = db.ResultCosts.Any(r => r.ItemId == i.Id) })
+                       .FirstOrDefaultAsync()
+                   ?? throw new NotFoundException(L["Product.NotFoundById", itemId]);
+        if (item.Calculated)
+            throw new ConflictException(L["Product.Locked", Fmt.ItemNo(item.ItemNo, item.Revision)]);
     }
 
     // ==================== Công đoạn (wo_config) ====================
@@ -146,6 +172,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
     {
         var entity = await db.WoConfigs.FindAsync(id)
                      ?? throw new NotFoundException(L["WoConfig.NotFoundById", id]);
+        await EnsureEditableAsync(entity.ItemId);
         db.WoConfigs.Remove(entity);
         await db.SaveChangesAsync();
     }
@@ -161,7 +188,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         if (decimal.Round(t, 4) != t)
             throw new BadRequestException(L["WoConfig.TimeMaxDecimals", 4]);
 
-        await EnsureItemExistsAsync(itemId);
+        await EnsureEditableAsync(itemId);
 
         var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(s => s.Id == stationId)
                       ?? throw new NotFoundException(L["Station.NotFoundById", stationId]);
@@ -224,6 +251,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
     {
         var entity = await db.MaterialItems.FindAsync(id)
                      ?? throw new NotFoundException(L["Material.NotFoundById", id]);
+        await EnsureEditableAsync(entity.ItemId);
         db.MaterialItems.Remove(entity);
         await db.SaveChangesAsync();
     }
@@ -242,7 +270,7 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
         Check(f.Weight, L["Field.Weight"].Value);
         Check(f.Bom, L["Field.Bom"].Value);
 
-        await EnsureItemExistsAsync(f.ItemId);
+        await EnsureEditableAsync(f.ItemId);
 
         var materialNo = f.MaterialNo.Trim();
         if (await db.MaterialItems.AnyAsync(m => m.ItemId == f.ItemId && m.MaterialNo == materialNo && m.Id != excludeId))

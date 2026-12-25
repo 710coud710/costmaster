@@ -38,6 +38,23 @@
     IHtmlContent Sentence(string key, params object[] args) => new HtmlFormattableString(L[key].Value, args);
     static IHtmlContent Bold(object value) =>
         new HtmlContentBuilder().AppendHtml("<strong>").Append($"{value}").AppendHtml("</strong>");
+
+    // Cách xử lý từng item (so với phiên bản mới nhất của mã item): nhãn ngắn để đếm, nhãn trong bảng, màu badge.
+    var lines = Model.Result.ItemLines;
+    string CountLabel(ItemImportAction a) => a switch
+    {
+        ItemImportAction.Created => L["Import.ActionCreated"],
+        ItemImportAction.Updated => L["Import.ActionUpdated"],
+        ItemImportAction.NewRevision => L["Import.NewRevision"],
+        _ => L["Import.ActionUnchanged"],
+    };
+    (string Text, string Css) ActionOf(ItemImportLine l) => l.Action switch
+    {
+        ItemImportAction.Created => (L["Import.ActionCreated"], "bg-primary"),
+        ItemImportAction.Updated => (L["Import.ActionUpdated"], "bg-info text-dark"),
+        ItemImportAction.NewRevision => (L["Import.ActionNewRevision", l.FromRevision ?? 0], "bg-warning text-dark"),
+        _ => (L["Import.ActionUnchanged"], "bg-light text-muted border"),
+    };
 }
 
 <div class="page-header">
@@ -82,6 +99,59 @@ else
         <i class="bi bi-check-circle-fill me-1"></i>
         @(Sentence("Import.ValidFile", Bold(totalRows)))
         @(Sentence("Import.NotSavedUntilConfirm", Bold(L["Import.NotSaved"].Value), L["Import.Confirm"].Value))
+    </div>
+}
+
+@* ---------- Cách xử lý từng item (file hợp lệ): tạo mới / cập nhật / phiên bản mới / không đổi ---------- *@
+@if (!Model.HasErrors && lines.Count > 0)
+{
+    var newRevisions = lines.Count(l => l.Action == ItemImportAction.NewRevision);
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold"><i class="bi bi-diagram-3"></i> @L["Import.ItemsTitle"]</span>
+            <span class="text-muted small">
+                @string.Join(" · ", lines.GroupBy(l => l.Action).OrderBy(g => g.Key).Select(g => $"{CountLabel(g.Key)}: {g.Count()}"))
+            </span>
+        </div>
+        @if (newRevisions > 0)
+        {
+            <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 py-2 small">
+                <i class="bi bi-exclamation-triangle"></i> @L["Import.NewRevisionNote", newRevisions]
+            </div>
+        }
+        <div class="table-responsive import-preview">
+            <table class="table table-bordered table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th class="col-min">@L["Field.Item"]</th>
+                        <th class="col-min">@L["Field.Revision"]</th>
+                        <th class="col-min">@L["Import.ColAction"]</th>
+                        <th>@L["Import.ColDetails"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in lines)
+                    {
+                        var action = ActionOf(l);
+                        <tr>
+                            <td>@l.ItemNo</td>
+                            <td>@(l.FromRevision is { } from && from != l.Revision ? $"R{from} → R{l.Revision}" : $"R{l.Revision}")</td>
+                            <td><span class="badge @action.Css">@action.Text</span></td>
+                            <td class="wrap-col small">
+                                @if (l.Changes.Count > 0)
+                                {
+                                    @string.Join("; ", l.Changes)
+                                }
+                                else if (l.Action == ItemImportAction.NewRevision)
+                                {
+                                    <span class="text-muted">@L["Import.RecalcOnly"]</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }
 
@@ -170,6 +240,8 @@ else
         <form asp-action="Confirm" method="post" id="confirm-form">
             <input type="hidden" name="token" value="@Model.Token" />
             <input type="hidden" name="type" value="@Model.Type" />
+            @* Cách xử lý item như bảng trên: lúc ghi khác đi (dữ liệu vừa đổi) thì không ghi gì. *@
+            <input type="hidden" name="plan" value="@Model.Result.Plan" />
             <button type="submit" class="btn btn-primary">
                 <i class="bi bi-cloud-upload"></i> @L["Import.Confirm"]
             </button>

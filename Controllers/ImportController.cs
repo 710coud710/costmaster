@@ -92,8 +92,9 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
     }
 
     // POST /Import/Confirm — chạy import thật từ file tạm.
+    // plan: dấu cách xử lý từng item lúc kiểm tra (tạo mới / cập nhật / phiên bản mới...); khác lúc ghi → không ghi gì.
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Confirm(string? token, string? type)
+    public async Task<IActionResult> Confirm(string? token, string? type, string? plan)
     {
         var t = ImportTypes.Normalize(type);
         if (t is null)
@@ -110,7 +111,7 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
         try
         {
             var rows = await import.ReadFileAsync(file, Path.GetExtension(file.Name));
-            await RunAsync(vm, rows, dryRun: false);
+            await RunAsync(vm, rows, dryRun: false, plan);
         }
         catch (ImportFileFormatException ex)
         {
@@ -122,6 +123,9 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
             logger.LogWarning(ex, "Import {Type} bị hủy do dữ liệu thay đổi đồng thời.", t);
             return BackToIndex(t, L["Import.ConcurrentChange"]);
         }
+
+        // Dữ liệu đã đổi từ lúc kiểm tra làm cách xử lý item khác đi (vd. item vừa được tính) → không ghi gì.
+        if (vm.Result.PlanChanged) return BackToIndex(t, L["Import.PlanChanged"]);
 
         if (vm.HasErrors)
         {
@@ -152,10 +156,11 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
         return RedirectToAction(nameof(Index), new { type });
     }
 
-    private async Task RunAsync(ImportPreviewViewModel vm, List<List<string>> rows, bool dryRun)
+    private async Task RunAsync(ImportPreviewViewModel vm, List<List<string>> rows, bool dryRun, string? plan = null)
     {
-        if (vm.Type == ImportTypes.Bom) vm.Bom = await import.ImportBomAsync(rows, dryRun);
-        else vm.Capacity = await import.ImportCapacityAsync(rows, dryRun);
+        vm.Result = vm.Type == ImportTypes.Bom
+            ? await import.ImportBomAsync(rows, dryRun, plan)
+            : await import.ImportCapacityAsync(rows, dryRun, plan);
     }
 }
 

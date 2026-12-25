@@ -481,6 +481,12 @@ body.page-loading-open {
         max-width: 420px;
     }
 
+    /* Cột "Chi tiết" của bảng xử lý item: cho xuống dòng */
+    .import-preview .wrap-col {
+        white-space: normal;
+        min-width: 320px;
+    }
+
     /* Ô / cột tiêu đề sai: đỏ đậm hơn nền dòng lỗi (Bootstrap 5.1 tô ô bằng --bs-table-accent-bg) */
     .import-preview .cell-error {
         --bs-table-accent-bg: #f1aeb5;

@@ -32,6 +32,9 @@ public static class Fmt
     /// Tiền (VND) luôn 2 số lẻ như Excel: 30484.1 → "30,484.10". Null → "".
     public static string Money2(decimal? v) => v?.ToString("#,##0.00", CultureInfo.InvariantCulture) ?? "";
 
+    /// Mã item kèm phiên bản: phiên bản 1 → "ABC-001", từ phiên bản 2 → "ABC-001 (R2)".
+    public static string ItemNo(string? itemNo, int revision) => revision > 1 ? $"{itemNo} (R{revision})" : itemNo ?? "";
+
     /// Phút → giờ (÷ 60), làm tròn 4 chữ số để hiển thị.
     public static string Hours(decimal minutes) => Num(Math.Round(minutes / 60m, 4));
 }
