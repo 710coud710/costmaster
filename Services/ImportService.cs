@@ -314,6 +314,8 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     // - chưa tính → sửa tại chỗ nếu file khác dữ liệu đang có, giống thì không ghi;
     // - đã tính (có results_cost, kết quả cố định) → luôn tạo phiên bản mới, kể cả khi file không đổi gì (để tính lại).
     // Nên mỗi mã có tối đa 1 phiên bản chưa tính, và đó là phiên bản mới nhất.
+    // Phiên bản mới chỉ có phần của file vừa upload (capacity: dwg_no + công đoạn; BOM: vật tư), không chép công đoạn /
+    // vật tư của phiên bản cũ: phải upload cả 2 file (file sau sửa tại chỗ phiên bản mới vì nó chưa tính) mới tính được.
 
     /// Phiên bản mới nhất của từng mã item (khóa không phân biệt hoa thường).
     private async Task<Dictionary<string, Item>> LatestItemsAsync(IEnumerable<string> itemNos)
@@ -474,7 +476,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         var latest = await LatestItemsAsync(parsed.Select(p => p.ItemNo));
         var latestIds = latest.Values.Select(i => i.Id).ToList();
         var calculated = await CalculatedAsync(latestIds);
-        // Mọi công đoạn của phiên bản đang có: so / đồng bộ ở các trạm có cột trong file, chép các trạm còn lại sang phiên bản mới.
+        // Công đoạn của phiên bản đang có: để so sánh và đồng bộ tại chỗ ở các trạm có cột trong file.
         var configsByItem = (await db.WoConfigs.Where(w => latestIds.Contains(w.ItemId)).ToListAsync()).ToLookup(w => w.ItemId);
         var inFile = stationCols.Select(c => c.Station.Id).ToHashSet();
 
@@ -526,11 +528,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         }
         await db.SaveChangesAsync(); // để có Id cho item mới
 
-        var sourceIds = plan.Where(x => x.Line.Action == ItemImportAction.NewRevision).Select(x => x.Current!.Id).ToList();
-        var materialsBySource = (await db.MaterialItems.AsNoTracking().Where(m => sourceIds.Contains(m.ItemId)).ToListAsync())
-            .ToLookup(m => m.ItemId);
-
-        foreach (var (p, cur, line) in plan)
+        foreach (var (p, _, line) in plan)
         {
             if (!target.TryGetValue(p, out var item)) continue;
 
@@ -549,17 +547,10 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
                 continue;
             }
 
-            // Phiên bản 1 / phiên bản mới: công đoạn theo file. Phiên bản mới chép thêm từ phiên bản trước
-            // công đoạn ở trạm không có cột trong file và toàn bộ vật tư.
+            // Phiên bản 1 / phiên bản mới: chỉ có công đoạn theo file. Phiên bản mới không lấy công đoạn (kể cả ở trạm
+            // không có cột trong file) và vật tư của phiên bản trước: vật tư phải upload file BOM.
             foreach (var (stationId, time) in p.Times)
                 db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = stationId, Time = time });
-            if (line.Action == ItemImportAction.NewRevision)
-            {
-                foreach (var w in configsByItem[cur!.Id].Where(w => !inFile.Contains(w.StationId)))
-                    db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = w.StationId, Time = w.Time });
-                foreach (var m in materialsBySource[cur.Id])
-                    db.MaterialItems.Add(new MaterialItem { ItemId = item.Id, MaterialNo = m.MaterialNo, Weight = m.Weight, Bom = m.Bom });
-            }
         }
 
         await db.SaveChangesAsync();
@@ -699,7 +690,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         // ---------- Ghi, một transaction ----------
         await using var tx = await db.Database.BeginTransactionAsync();
 
-        var newRevisions = new List<(Item Item, Item Source, List<BomRow> Rows)>();
+        var newRevisions = new List<(Item Item, List<BomRow> Rows)>();
         foreach (var (cur, fileRows, line) in plan)
         {
             if (line.Action == ItemImportAction.Updated)
@@ -720,23 +711,19 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
             }
             else if (line.Action == ItemImportAction.NewRevision)
             {
-                // Phiên bản mới: vật tư theo file; dwg_no, description và mọi công đoạn chép từ phiên bản trước.
+                // Phiên bản mới: chỉ có vật tư theo file; dwg_no (file phải khớp) và description theo phiên bản trước.
+                // Không lấy công đoạn của phiên bản trước: công đoạn phải upload file capacity.
                 var item = db.Items.Add(new Item
                 {
                     ItemNo = cur.ItemNo, Revision = line.Revision, DwgNo = cur.DwgNo, Description = cur.Description,
                 }).Entity;
-                newRevisions.Add((item, cur, fileRows));
+                newRevisions.Add((item, fileRows));
             }
         }
         await db.SaveChangesAsync(); // để có Id cho phiên bản mới
 
-        var sourceIds = newRevisions.Select(x => x.Source.Id).ToList();
-        var configsBySource = (await db.WoConfigs.AsNoTracking().Where(w => sourceIds.Contains(w.ItemId)).ToListAsync())
-            .ToLookup(w => w.ItemId);
-        foreach (var (item, source, fileRows) in newRevisions)
+        foreach (var (item, fileRows) in newRevisions)
         {
-            foreach (var w in configsBySource[source.Id])
-                db.WoConfigs.Add(new WoConfig { ItemId = item.Id, StationId = w.StationId, Time = w.Time });
             foreach (var p in fileRows)
                 db.MaterialItems.Add(new MaterialItem { ItemId = item.Id, MaterialNo = p.MaterialNo, Weight = p.Weight, Bom = p.Bom });
         }

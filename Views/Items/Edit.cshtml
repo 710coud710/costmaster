@@ -14,11 +14,11 @@
             <div class="row g-3">
                 <div class="col-md-6">
                     <label asp-for="ItemNo" class="form-label">@Html.DisplayNameFor(m => m.ItemNo) <span class="text-danger">*</span></label>
-                    @* Từ phiên bản 2: giữ mã của phiên bản trước (server cũng không đổi). *@
+                    @* Bản mới của item đã tính (phiên bản ≥ 2, không hiện số): giữ mã của bản trước (server cũng không đổi). *@
                     @if (Model.Revision > 1)
                     {
                         <input asp-for="ItemNo" class="form-control" readonly />
-                        <div class="form-text">@L["Product.ItemNoFixed", Model.Revision]</div>
+                        <div class="form-text">@L["Product.ItemNoFixed"]</div>
                     }
                     else
                     {

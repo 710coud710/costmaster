@@ -106,13 +106,13 @@ erDiagram
 |---|---|---|---|---|
 | `Id` | INT IDENTITY | PK | Không | Khóa chính |
 | `Item_no` | NVARCHAR(50) | UNIQUE (`Item_no`, `revision`) | Không | Mã sản phẩm |
-| `revision` | INT | | Không | Phiên bản của mã sản phẩm: 1, 2, ... Mặc định 1 |
+| `revision` | INT | | Không | Phiên bản của mã sản phẩm: 1, 2, ... Mặc định 1. Chỉ dùng nội bộ, giao diện không hiện |
 | `dwg_no` | NVARCHAR(50) | | Có | Số bản vẽ (drawing number) |
 | `description` | NVARCHAR(255) | | Có | Mô tả sản phẩm |
 | `update_at` | DATETIME | | Có | Thời gian cập nhật |
 | `create_at` | DATETIME | | Không | Thời gian tạo |
 
-> **Nhiều phiên bản cho một mã** (`spec.md` 6.6): mỗi phiên bản là **một dòng `item` riêng** (Id riêng), có vật tư (`material_item`), công đoạn (`wo_config`) và kết quả tính (`results_cost`) riêng. Phiên bản đã tính (có dòng `results_cost`) **cố định**: không sửa / xóa trên app. Upload lại file capacity / BOM có mã đó → so với **phiên bản mới nhất**: chưa tính thì sửa tại chỗ (nếu khác), đã tính thì thêm phiên bản `revision + 1` (kể cả khi file không đổi gì, để tính lại theo giá hiện tại). Nên mỗi mã có tối đa **1 phiên bản chưa tính**, và đó là phiên bản mới nhất. Không có cột cờ "đã tính" hay "mới nhất": tra bằng `results_cost` và `MAX(revision)`.
+> **Nhiều phiên bản cho một mã** (`spec.md` 6.6): mỗi phiên bản là **một dòng `item` riêng** (Id riêng), có vật tư (`material_item`), công đoạn (`wo_config`) và kết quả tính (`results_cost`) riêng. Phiên bản đã tính (có dòng `results_cost`) **cố định**: không sửa / xóa trên app. Upload lại file capacity / BOM có mã đó → so với **phiên bản mới nhất**: chưa tính thì sửa tại chỗ (nếu khác), đã tính thì thêm phiên bản `revision + 1` (kể cả khi file không đổi gì, để tính lại theo giá hiện tại). Phiên bản mới chỉ có phần của file tạo ra nó (công đoạn hoặc vật tư), không chép công đoạn / vật tư của phiên bản cũ: phải upload cả 2 file. Nên mỗi mã có tối đa **1 phiên bản chưa tính**, và đó là phiên bản mới nhất. Không có cột cờ "đã tính" hay "mới nhất": tra bằng `results_cost` và `MAX(revision)`. Số phiên bản chỉ dùng nội bộ: giao diện chỉ ghi mã, trang kiểm tra upload ghi "Bản mới".
 >
 > Ràng buộc `UQ_item_Item_no_revision` (`Item_no`, `revision`): hai lần upload cùng lúc cùng tạo một phiên bản mới thì một lần bị chặn (rollback, không ghi gì).
 >
@@ -241,7 +241,7 @@ erDiagram
 | `station.Id` → `station_cost_history.station_id` | 1 – N | Một trạm có nhiều lần đổi giá, tối đa 1 dòng đang áp dụng (`is_activate = 1`) |
 | `item.Id` → `results_cost.item_id` | 1 – 0..1 | Một item có tối đa một kết quả tính |
 
-`item.Id` là một **phiên bản** của mã hàng (3.1): vật tư, công đoạn, kết quả tính gắn với phiên bản, không gắn với mã. Phiên bản mới được tạo kèm bản chép vật tư / công đoạn của phiên bản trước (phần file không có).
+`item.Id` là một **phiên bản** của mã hàng (3.1): vật tư, công đoạn, kết quả tính gắn với phiên bản, không gắn với mã. Phiên bản mới chỉ có công đoạn (tạo bằng file capacity) hoặc vật tư (tạo bằng file BOM), không chép từ phiên bản trước; file còn lại upload sau sẽ bổ sung (sửa tại chỗ vì phiên bản mới chưa tính).
 
 `wo_config` đóng vai trò **bảng trung gian** cho quan hệ N – N giữa `item` và `station`, kèm thêm thông tin `time`.
 

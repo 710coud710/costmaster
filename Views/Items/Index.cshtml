@@ -59,10 +59,9 @@
                     }
                     @foreach (var x in Model.Items)
                     {
-                        var itemNo = Fmt.ItemNo(x.ItemNo, x.Revision);
                         <tr>
                             <td class="text-nowrap">
-                                <a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@itemNo</a>
+                                <a asp-action="Details" asp-route-id="@x.Id" class="fw-semibold">@x.ItemNo</a>
                                 @if (x.Calculated)
                                 {
                                     <span class="badge bg-secondary ms-1">@L["Product.Calculated"]</span>
@@ -77,7 +76,7 @@
                             </td>
                             <td class="num">@x.MaterialCount</td>
                             <td class="text-end text-nowrap">
-                                @* Item đã tính: chỉ xem; upload file mới để tạo phiên bản mới. *@
+                                @* Item đã tính: chỉ xem; upload lại file capacity và BOM để tạo bản mới. *@
                                 @if (x.Calculated)
                                 {
                                     <span class="text-muted small" title="@L["Product.LockedNote"]"><i class="bi bi-lock"></i> @L["Product.ReadOnly"]</span>
@@ -88,7 +87,7 @@
                                         <i class="bi bi-pencil"></i> @L["Common.Edit"]
                                     </a>
                                     <form method="post" asp-action="Delete" asp-route-id="@x.Id" class="d-inline"
-                                          data-confirm="@L["Product.ConfirmDelete", itemNo]" onsubmit="return confirm(this.dataset.confirm)">
+                                          data-confirm="@L["Product.ConfirmDelete", x.ItemNo]" onsubmit="return confirm(this.dataset.confirm)">
                                         <input type="hidden" name="returnUrl" value="@returnUrl" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger">
                                             <i class="bi bi-trash"></i> @L["Common.Delete"]

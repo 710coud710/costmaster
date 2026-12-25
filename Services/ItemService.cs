@@ -103,11 +103,11 @@ public class ItemService(AppDbContext db, IStringLocalizer<SharedResource> L)
     private async Task EnsureEditableAsync(int itemId)
     {
         var item = await db.Items.AsNoTracking().Where(i => i.Id == itemId)
-                       .Select(i => new { i.ItemNo, i.Revision, Calculated = db.ResultCosts.Any(r => r.ItemId == i.Id) })
+                       .Select(i => new { i.ItemNo, Calculated = db.ResultCosts.Any(r => r.ItemId == i.Id) })
                        .FirstOrDefaultAsync()
                    ?? throw new NotFoundException(L["Product.NotFoundById", itemId]);
         if (item.Calculated)
-            throw new ConflictException(L["Product.Locked", Fmt.ItemNo(item.ItemNo, item.Revision)]);
+            throw new ConflictException(L["Product.Locked", item.ItemNo]);
     }
 
     // ==================== Công đoạn (wo_config) ====================

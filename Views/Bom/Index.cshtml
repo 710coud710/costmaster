@@ -89,13 +89,12 @@
                     }
                     @foreach (var r in Model.Rows)
                     {
-                        var itemNo = Fmt.ItemNo(r.ItemNo, r.Revision);
                         <tr>
                             <td class="text-center">
                                 <input type="checkbox" class="form-check-input row-check" autocomplete="off"
-                                       data-item-id="@r.ItemId" aria-label="@L["Bom.SelectRow", itemNo, r.MaterialNo]" />
+                                       data-item-id="@r.ItemId" aria-label="@L["Bom.SelectRow", r.ItemNo, r.MaterialNo]" />
                             </td>
-                            <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="@L["Bom.ViewEditMaterials"]">@itemNo</a></td>
+                            <td><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId" title="@L["Bom.ViewEditMaterials"]">@r.ItemNo</a></td>
                             <td>@r.DwgNo</td>
                             <td>@r.MaterialNo</td>
                             <td>

@@ -2,10 +2,9 @@
 @using System.Text.Json
 @{
     var item = Model.Item;
-    var itemNo = Fmt.ItemNo(item.ItemNo, item.Revision);
-    // Item đã tính: chỉ xem (không sửa / xóa item, công đoạn, vật tư); upload file mới để tạo phiên bản mới.
+    // Item đã tính: chỉ xem (không sửa / xóa item, công đoạn, vật tư); upload lại file capacity và BOM để tạo bản mới.
     var locked = item.Calculated;
-    ViewData["Title"] = L["Product.DetailsTitle", itemNo].Value;
+    ViewData["Title"] = L["Product.DetailsTitle", item.ItemNo].Value;
     var totalTime = Model.WoConfigs.Sum(w => w.Time);
 }
 @functions {
@@ -15,13 +14,13 @@
 }
 
 <div class="page-header">
-    <h1>@L["Product.DetailsHeading", itemNo]</h1>
+    <h1>@L["Product.DetailsHeading", item.ItemNo]</h1>
     <div class="d-flex flex-wrap gap-2">
         @if (!locked)
         {
             <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> @L["Common.Edit"]</a>
             <form method="post" asp-action="Delete" asp-route-id="@item.Id" class="d-inline"
-                  data-confirm="@L["Product.ConfirmDelete", itemNo]" onsubmit="return confirm(this.dataset.confirm)">
+                  data-confirm="@L["Product.ConfirmDelete", item.ItemNo]" onsubmit="return confirm(this.dataset.confirm)">
                 <input type="hidden" name="returnUrl" value="@Url.Action("Details", new { id = item.Id })" />
                 <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash"></i> @L["Common.Delete"]</button>
             </form>
@@ -45,10 +44,8 @@
             <div class="col-md-8">
                 <dl class="row mb-0">
                     <dt class="col-sm-3">@L["Field.ItemNo"]</dt>
-                    <dd class="col-sm-9 fw-semibold">@item.ItemNo</dd>
-                    <dt class="col-sm-3">@L["Field.Revision"]</dt>
                     <dd class="col-sm-9">
-                        @($"R{item.Revision}")
+                        <span class="fw-semibold">@item.ItemNo</span>
                         @if (locked)
                         {
                             <span class="badge bg-secondary ms-1">@L["Product.Calculated"]</span>

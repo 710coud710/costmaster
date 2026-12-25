@@ -231,7 +231,7 @@ Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.1. Quy tắc: [`spec.md`](./spec.
 ### Mục tiêu
 
 - Item đã tính mà cần tính lại (đổi năng lực / BOM, hoặc chỉ để tính theo giá hiện tại) → lưu thành **item khác** (phiên bản mới), báo giá cũ giữ nguyên.
-- Item đã tính không hiện lại ở trang BOM; chỉ khi upload file mới (kể cả không thay đổi) mới tính lại được.
+- Item đã tính không hiện lại ở trang BOM; chỉ khi upload lại cả file capacity và BOM (kể cả không thay đổi) mới tính lại được.
 - Trước khi tính, upload lại cùng mã là cập nhật nếu có thay đổi.
 - Trang kiểm tra file cho biết từng item sẽ được xử lý thế nào và thay đổi gì.
 
@@ -242,29 +242,32 @@ Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.1. Quy tắc: [`spec.md`](./spec.
 | Lưu phiên bản | Cột `item.revision INT NOT NULL DEFAULT 1`, UNIQUE (`Item_no`, `revision`); mỗi phiên bản 1 dòng `item` (Id riêng) | `wo_config`, `material_item`, `results_cost` vẫn trỏ `item_id` như cũ, không đổi bảng nào khác; kết quả cũ trỏ đúng phiên bản đã tính |
 | Đánh dấu đã tính | Không thêm cột: có dòng `results_cost` = đã tính = khóa | Như trang BOM đang lọc (`NOT EXISTS`) |
 | So khi upload | So với phiên bản mới nhất; chưa tính → cập nhật tại chỗ / không đổi; đã tính → luôn tạo phiên bản mới (kể cả file không đổi) | Mỗi mã tối đa 1 phiên bản chưa tính; upload lại = cách tính lại theo giá mới |
-| Dữ liệu phiên bản mới | Capacity: `dwg_no` + công đoạn các trạm có cột lấy theo file, còn lại chép từ phiên bản trước; BOM: vật tư theo file, còn lại chép | Mỗi file chỉ là nguồn chuẩn cho phần nó có |
+| Dữ liệu phiên bản mới | Chỉ phần của file tạo ra nó (capacity: `dwg_no` + công đoạn; BOM: vật tư); không chép công đoạn / vật tư của phiên bản trước (chỉ chép `description`; BOM giữ `dwg_no`) → phải upload cả 2 file, thứ tự tùy ý, file sau sửa tại chỗ | Yêu cầu 25/12/2026: không tính phiên bản mới với dữ liệu cũ. Trước đó chép phần file không có từ phiên bản trước |
 | Kiểm tra trước khi ghi | Bảng "Xử lý item" ở trang kiểm tra; dấu `plan` (SHA-256 của mã / cách xử lý / phiên bản) gửi kèm Xác nhận; lúc ghi phân loại lại, khác → không ghi | Không ghi khác với những gì người dùng đã xem (vd. item vừa được tính ở tab khác) |
-| Hiển thị phiên bản | `ABC-001 (R2)` chỉ từ R2 (`Fmt.ItemNo`); R1 chỉ ghi mã | **Mặc định tự chọn** (chưa được xác nhận): dữ liệu hiện có (toàn R1) hiện y như cũ |
-| Upload lại item đã tính mà file không đổi | Cột Chi tiết ghi "Không thay đổi, tính lại theo giá hiện tại" + cảnh báo chung số phiên bản mới; không chặn | **Mặc định tự chọn** |
-| Products | Liệt kê mọi phiên bản (sắp theo mã rồi phiên bản); phiên bản đã tính chỉ xem | **Mặc định tự chọn** |
+| Hiển thị phiên bản | Không hiện ở bất cứ đâu: mọi trang, thông báo và Excel chỉ ghi mã; bảng Xử lý item không có cột phiên bản, chỉ ghi "Bản mới" | Yêu cầu 25/12/2026 (bỏ `N36691302 (R4)`). Trước đó (mặc định tự chọn) ghi `ABC-001 (R2)` từ R2 |
+| Upload lại item đã tính mà file không đổi | Cột Chi tiết ghi "Không thay đổi so với bản trước" + cảnh báo chung số bản mới, nhắc upload file còn lại; không chặn | **Mặc định tự chọn** |
+| Products | Liệt kê mọi phiên bản (sắp theo mã rồi phiên bản, không ghi số); phiên bản đã tính chỉ xem | **Mặc định tự chọn** |
 | Item No | Chỉ sửa ở R1 (R1 còn sửa được thì chưa có phiên bản khác); từ R2 chỉ đọc | Các phiên bản giữ chung mã |
 | Số liệu import cũ (`CapacityImportResult`, `BomImportResult`...) | Bỏ, thay bằng `ImportResult` + `ItemImportLine` | Không còn hiện ở đâu (5.5 đã bỏ số liệu theo bảng) |
 
 ### Đã làm
 
 - [x] Script: `revision` + UNIQUE (`Item_no`, `revision`) trong `CREATE TABLE item`; khối nâng cấp: thêm cột (dòng cũ = 1), thêm ràng buộc, xóa ràng buộc / index unique cũ chỉ trên `Item_no` (tên nào cũng xóa). Chạy lại nhiều lần không lỗi.
-- [x] `Item.Revision` + map cột; index unique EF đổi sang (`ItemNo`, `Revision`); `Fmt.ItemNo`.
-- [x] `ImportService`: phân loại theo phiên bản mới nhất (`LatestItemsAsync`, `Classify`), chi tiết thay đổi, ghi trong 1 transaction (tạo / cập nhật / phiên bản mới + chép dữ liệu); dấu `plan` (`SetPlan`). `ImportController.Confirm` nhận `plan`, khác → `Import.PlanChanged`.
+- [x] `Item.Revision` + map cột; index unique EF đổi sang (`ItemNo`, `Revision`); `Fmt.ItemNo` (đã bỏ 25/12/2026).
+- [x] `ImportService`: phân loại theo phiên bản mới nhất (`LatestItemsAsync`, `Classify`), chi tiết thay đổi, ghi trong 1 transaction (tạo / cập nhật / phiên bản mới); dấu `plan` (`SetPlan`). `ImportController.Confirm` nhận `plan`, khác → `Import.PlanChanged`.
 - [x] `Views/Import/Preview.cshtml`: bảng Xử lý item (đếm, badge, chi tiết, cảnh báo phiên bản mới), input ẩn `plan`.
-- [x] Products: badge Đã tính, chỉ xem (không nút sửa / xóa / thêm), chặn cả ở server (`ItemService.EnsureEditableAsync`) khi sửa / xóa item, công đoạn, vật tư; Item No chỉ đọc từ R2; dòng Phiên bản ở trang chi tiết.
-- [x] BOM, kết quả (web + Excel 2 sheet), Lịch sử tính: hiện phiên bản; sắp theo Item = mã rồi phiên bản.
+- [x] Products: badge Đã tính, chỉ xem (không nút sửa / xóa / thêm), chặn cả ở server (`ItemService.EnsureEditableAsync`) khi sửa / xóa item, công đoạn, vật tư; Item No chỉ đọc từ R2; dòng Phiên bản ở trang chi tiết (đã bỏ 25/12/2026).
+- [x] BOM, kết quả (web + Excel 2 sheet), Lịch sử tính: hiện phiên bản; sắp theo Item = mã rồi phiên bản (đã bỏ 25/12/2026, xem dưới).
 - [x] 26 key ngôn ngữ mới (vi + ja), không có key thừa.
 - [x] Kiểm tra trên DB test local (54/54): tạo R1, cập nhật tại chỗ; tính → ẩn khỏi BOM, khóa ở Products (cả khi POST thẳng); upload lại không đổi → R2 (chép công đoạn / vật tư / dwg); sửa R2 chưa tính → tại chỗ, không tạo R3; chi tiết thay đổi capacity đúng thứ tự; item được tính giữa lúc kiểm tra và xác nhận → không ghi gì; thiếu `plan` → không ghi; xóa R2 chưa tính → upload lại tạo R2; Lịch sử / kết quả / Excel ghi (R2); sửa R2 (mã giữ nguyên); giao diện ja. Script nâng cấp từ bản cũ (và từ biến thể index `IX_item_Item_no`) chạy 2 lần không lỗi, dòng cũ = R1, chỉ còn ràng buộc mới, chặn trùng (mã, phiên bản). Kiểm tra lại PA2 (31/31). Build 0 cảnh báo, 0 lỗi.
+- [x] 25/12/2026: phiên bản mới không chép công đoạn / vật tư của phiên bản trước, phải upload cả 2 file (bỏ phần chép trong `ImportCapacityAsync` / `ImportBomAsync`); cảnh báo trên trang kiểm tra theo loại file (`Import.NewRevisionNoteCapacity` / `Import.NewRevisionNoteBom`), "Không thay đổi so với phiên bản trước" (`Import.SameAsPrevious`). Kiểm tra trên DB test local (35/35): capacity tạo R2 chỉ có công đoạn (không lấy vật tư, không lấy công đoạn ở trạm tạm dừng), chưa hiện ở trang BOM → BOM sửa tại chỗ R2 → tính được; BOM tạo R3 chỉ có vật tư → Tính báo chưa có thời gian công đoạn, không lưu → capacity sửa tại chỗ R3 → tính được; cảnh báo vi / ja. Kiểm tra 54/54 ở trên là theo cách cũ (có chép).
 - [x] 25/12/2026: đã chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`) (chạy tay). Code mới cần cột `revision` nên script phải chạy **trước** khi deploy code mới. Code cũ vẫn chạy được với DB đã nâng cấp cho đến khi có R2 (code cũ coi `Item_no` là duy nhất).
+- [x] 25/12/2026: không hiện số phiên bản trên giao diện (bỏ kiểu `N36691302 (R4)`). Products (danh sách; chi tiết bỏ dòng Phiên bản, badge Đã tính cạnh Item No; trang sửa ghi "Item No giữ như bản đã tính trước đó, không sửa được."), BOM (Chờ tính báo giá), kết quả + Excel, Lịch sử tính, thông báo chỉ ghi mã. Bảng Xử lý item bỏ cột Phiên bản, badge "Bản mới", đếm "Bản mới: n", cảnh báo / chi tiết nói "bản mới / bản cũ / bản trước". Bỏ `Fmt.ItemNo`, `Revision` trong DTO BOM / kết quả / lịch sử, key `Field.Revision`, `Import.NewRevision` (còn 347 key, không thừa / thiếu). `item.revision` vẫn dùng nội bộ (so bản mới nhất, dấu `plan`, Item No chỉ đọc, thứ tự Products). Không đổi DB. Kiểm tra trên DB test local (52/52): các trang trên (vi + ja), Excel 2 sheet, thông báo ghi / tính / khóa / sửa / xóa không có `(R…)`, `R… → R…`, chữ "phiên bản"; chạy lại kiểm tra no-copy theo giao diện mới (35/35). Build 0 cảnh báo, 0 lỗi.
 
 ### Rủi ro và lưu ý
 
-- Item đã tính trước đây (toàn R1) bị khóa ngay khi deploy: muốn sửa phải upload file để tạo R2.
+- Item đã tính trước đây (toàn R1) bị khóa ngay khi deploy: muốn sửa phải upload lại cả 2 file để tạo R2.
+- Chỉ upload 1 file → phiên bản mới thiếu nửa dữ liệu: thiếu vật tư thì chưa hiện ở trang BOM, thiếu công đoạn thì Tính không lưu.
 - 37 dòng `results_cost` trên server trỏ tới item đã bị xóa (mục 5) không ảnh hưởng: chỉ khóa item còn tồn tại.
 
 ## 5. Việc còn mở

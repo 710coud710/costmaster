@@ -110,7 +110,7 @@
                         @foreach (var r in g.Rows)
                         {
                             <tr>
-                                <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@Fmt.ItemNo(r.ItemNo, r.Revision)</a></td>
+                                <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                                 <td class="text-nowrap">@r.DwgNo</td>
                                 @{ var basePrice = BomResultViewModel.BasePriceOf(r.CostSum); }
                                 <td class="num">@Fmt.Money(basePrice)</td>
@@ -174,7 +174,7 @@
                                 var vnd = tier.PriceOf(basePrice);
                                 var usd = r.Config.UsdOf(vnd);
                                 <tr class="@(firstTier ? "item-start" : "")">
-                                    <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@Fmt.ItemNo(r.ItemNo, r.Revision)</a></td>
+                                    <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
                                     <td class="text-nowrap">@r.DwgNo</td>
                                     <td class="num">@tier.Quantity</td>
                                     <td class="num">@Fmt.Money(vnd)</td>

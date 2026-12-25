@@ -18,8 +18,6 @@ public class BomRowDto
 {
     public int ItemId { get; set; }
     public string ItemNo { get; set; } = null!;
-    /// Phiên bản của item (hiện "ItemNo (R2)" từ phiên bản 2).
-    public int Revision { get; set; }
     public string? DwgNo { get; set; }
     /// Id của material_item.
     public int MaterialItemId { get; set; }
@@ -80,8 +78,6 @@ public class BomResultRowDto
 {
     public int ItemId { get; set; }
     public string ItemNo { get; set; } = null!;
-    /// Phiên bản của item (hiện "ItemNo (R2)" từ phiên bản 2).
-    public int Revision { get; set; }
     public string? DwgNo { get; set; }
     public decimal? MaterialCost { get; set; }
     public decimal? LaborCost { get; set; }

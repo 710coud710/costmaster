@@ -1,4 +1,3 @@
-using QES.Helpers;
 using QES.Models;
 using QES.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -75,7 +74,7 @@ public class ItemsController(ItemService items) : AppController
             if (!ModelState.IsValid) return View(form);
 
             var updated = await items.UpdateAsync(id, form);
-            Success(L["Product.Updated", Fmt.ItemNo(updated.ItemNo, updated.Revision)]);
+            Success(L["Product.Updated", updated.ItemNo]);
             return RedirectToAction(nameof(Details), new { id });
         }
         catch (NotFoundException)
@@ -98,7 +97,7 @@ public class ItemsController(ItemService items) : AppController
         {
             var item = await items.GetByIdAsync(id);
             await items.DeleteAsync(id);
-            Success(L["Product.Deleted", Fmt.ItemNo(item.ItemNo, item.Revision)]);
+            Success(L["Product.Deleted", item.ItemNo]);
         }
         catch (NotFoundException ex)
         {
@@ -222,7 +221,7 @@ public class ItemsController(ItemService items) : AppController
     /// Item đã tính không sửa được → về trang chi tiết kèm thông báo.
     private IActionResult Locked(ItemDto item)
     {
-        Error(L["Product.Locked", Fmt.ItemNo(item.ItemNo, item.Revision)]);
+        Error(L["Product.Locked", item.ItemNo]);
         return RedirectToAction(nameof(Details), new { id = item.Id });
     }
 

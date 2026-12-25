@@ -39,20 +39,13 @@
     static IHtmlContent Bold(object value) =>
         new HtmlContentBuilder().AppendHtml("<strong>").Append($"{value}").AppendHtml("</strong>");
 
-    // Cách xử lý từng item (so với phiên bản mới nhất của mã item): nhãn ngắn để đếm, nhãn trong bảng, màu badge.
+    // Cách xử lý từng item (so với bản mới nhất của mã item): nhãn + màu badge. Không hiện số phiên bản, chỉ ghi "Bản mới".
     var lines = Model.Result.ItemLines;
-    string CountLabel(ItemImportAction a) => a switch
-    {
-        ItemImportAction.Created => L["Import.ActionCreated"],
-        ItemImportAction.Updated => L["Import.ActionUpdated"],
-        ItemImportAction.NewRevision => L["Import.NewRevision"],
-        _ => L["Import.ActionUnchanged"],
-    };
-    (string Text, string Css) ActionOf(ItemImportLine l) => l.Action switch
+    (string Text, string Css) ActionOf(ItemImportAction a) => a switch
     {
         ItemImportAction.Created => (L["Import.ActionCreated"], "bg-primary"),
         ItemImportAction.Updated => (L["Import.ActionUpdated"], "bg-info text-dark"),
-        ItemImportAction.NewRevision => (L["Import.ActionNewRevision", l.FromRevision ?? 0], "bg-warning text-dark"),
+        ItemImportAction.NewRevision => (L["Import.ActionNewRevision"], "bg-warning text-dark"),
         _ => (L["Import.ActionUnchanged"], "bg-light text-muted border"),
     };
 }
@@ -110,13 +103,14 @@ else
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <span class="fw-semibold"><i class="bi bi-diagram-3"></i> @L["Import.ItemsTitle"]</span>
             <span class="text-muted small">
-                @string.Join(" · ", lines.GroupBy(l => l.Action).OrderBy(g => g.Key).Select(g => $"{CountLabel(g.Key)}: {g.Count()}"))
+                @string.Join(" · ", lines.GroupBy(l => l.Action).OrderBy(g => g.Key).Select(g => $"{ActionOf(g.Key).Text}: {g.Count()}"))
             </span>
         </div>
         @if (newRevisions > 0)
         {
             <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 py-2 small">
-                <i class="bi bi-exclamation-triangle"></i> @L["Import.NewRevisionNote", newRevisions]
+                @* Phiên bản mới chỉ có phần của file này (không lấy công đoạn / vật tư của bản cũ): nhắc upload file còn lại. *@
+                <i class="bi bi-exclamation-triangle"></i> @L[Model.Type == ImportTypes.Bom ? "Import.NewRevisionNoteBom" : "Import.NewRevisionNoteCapacity", newRevisions]
             </div>
         }
         <div class="table-responsive import-preview">
@@ -124,7 +118,6 @@ else
                 <thead>
                     <tr>
                         <th class="col-min">@L["Field.Item"]</th>
-                        <th class="col-min">@L["Field.Revision"]</th>
                         <th class="col-min">@L["Import.ColAction"]</th>
                         <th>@L["Import.ColDetails"]</th>
                     </tr>
@@ -132,10 +125,9 @@ else
                 <tbody>
                     @foreach (var l in lines)
                     {
-                        var action = ActionOf(l);
+                        var action = ActionOf(l.Action);
                         <tr>
                             <td>@l.ItemNo</td>
-                            <td>@(l.FromRevision is { } from && from != l.Revision ? $"R{from} → R{l.Revision}" : $"R{l.Revision}")</td>
                             <td><span class="badge @action.Css">@action.Text</span></td>
                             <td class="wrap-col small">
                                 @if (l.Changes.Count > 0)
@@ -144,7 +136,7 @@ else
                                 }
                                 else if (l.Action == ItemImportAction.NewRevision)
                                 {
-                                    <span class="text-muted">@L["Import.RecalcOnly"]</span>
+                                    <span class="text-muted">@L["Import.SameAsPrevious"]</span>
                                 }
                             </td>
                         </tr>
