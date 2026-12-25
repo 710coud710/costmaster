@@ -22,9 +22,6 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
     /// Dung lượng file tối đa (MB), cấu hình Import:MaxFileSizeMB, mặc định 5.
     public int MaxFileSizeMB { get; } = MaxFileSizeMBOf(config);
 
-    /// Thư mục gốc của app (chứa docs/ có file mẫu).
-    private readonly string _contentRoot = env.ContentRootPath;
-
     public static int MaxFileSizeMBOf(IConfiguration config)
     {
         var mb = config.GetValue<int?>("Import:MaxFileSizeMB") ?? 5;
@@ -264,30 +261,25 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         ["name", "item_no", "dwg_no", "classify", "material_item", "material_name", "material_information"],
         StringComparer.OrdinalIgnoreCase);
 
-    /// 
-    /// File mẫu: dòng tiêu đề + 1 dòng mẫu, lấy từ file cố định docs/{type}.csv. Mặc định .xlsx, <paramref name="format"/> = "csv" → .csv.
-    /// Không có file mẫu → null.
-    /// 
-    public (byte[] Content, string ContentType, string FileName)? BuildSample(string type, string? format)
+    ///
+    /// File mẫu .xlsx: dòng tiêu đề + 1 dòng mẫu, lấy từ cấu hình "Import:Samples:{type}" (appsettings.json), đọc lại
+    /// mỗi lần tải nên sửa cấu hình là áp dụng ngay. Chưa cấu hình → null. Không có bản .csv (upload vẫn nhận .csv).
+    ///
+    public (byte[] Content, string ContentType, string FileName)? BuildSample(string type)
     {
-        var path = Path.Combine(_contentRoot, "docs", $"{type}.csv");
-        if (!File.Exists(path)) return null;
+        var columns = config.GetSection($"Import:Samples:{type}").Get<List<ImportSampleColumn>>()?
+            .Where(c => !string.IsNullOrWhiteSpace(c.Column)).ToList();
+        if (columns is not { Count: > 0 }) return null;
 
-        var rows = ParseCsv(File.ReadAllText(path));
-        if (rows.Count == 0) return null;
-        var header = rows[0].Select(h => h.Trim()).ToList();
-        var sample = rows.Skip(1).FirstOrDefault(r => !r.All(string.IsNullOrWhiteSpace)) ?? [];
-
-        if (string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase))
-            return (SampleCsv(header, sample), "text/csv", $"{type}.csv");
-        return (SampleXlsx(header, sample, ImportTypes.Label(type)),
+        return (SampleXlsx(columns, ImportTypes.Label(type)),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{type}.xlsx");
     }
 
-    private static byte[] SampleXlsx(IReadOnlyList<string> header, IReadOnlyList<string> sample, string sheetName)
+    private static byte[] SampleXlsx(List<ImportSampleColumn> columns, string sheetName)
     {
         using var wb = new XLWorkbook();
         var ws = wb.Worksheets.Add(sheetName);
+        var header = columns.Select(c => c.Column.Trim()).ToList();
 
         for (var c = 0; c < header.Count; c++)
         {
@@ -296,7 +288,7 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
             if (isText) col.Style.NumberFormat.Format = "@";
 
             ws.Cell(1, c + 1).Value = header[c];
-            var raw = c < sample.Count ? sample[c].Trim() : "";
+            var raw = columns[c].Sample?.Trim() ?? "";
             var cell = ws.Cell(2, c + 1);
             if (!isText && decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)) cell.Value = n;
             else cell.Value = raw;
@@ -310,17 +302,6 @@ public class ImportService(AppDbContext db, IStringLocalizer<SharedResource> L, 
         using var ms = new MemoryStream();
         wb.SaveAs(ms);
         return ms.ToArray();
-    }
-
-    /// CSV UTF-8 có BOM (Excel mở đúng tiếng Việt), ô có dấu phẩy / ngoặc kép / xuống dòng được bọc "".
-    private static byte[] SampleCsv(IReadOnlyList<string> header, IReadOnlyList<string> sample)
-    {
-        static string Line(IEnumerable<string> cells) => string.Join(",", cells.Select(Escape));
-        static string Escape(string v) =>
-            v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v;
-
-        var text = Line(header) + "\r\n" + Line(sample) + "\r\n";
-        return [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(text)];
     }
 
     // ==================== Import chung ====================

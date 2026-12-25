@@ -254,7 +254,7 @@ Các quan hệ trên chỉ là quan hệ **logic** thông qua cột ID; database
 
 ### 5.1. File capacity → `item`, `wo_config`
 
-Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`docs/capacity.csv`](../docs/capacity.csv)). Quy tắc import xem [`spec.md` – mục 6.3](./spec.md#63-import-file-capacity--item-wo_config).
+Dữ liệu `item` và `wo_config` được nhập từ file capacity (file mẫu tải ở trang Upload, cấu hình `Import:Samples`). Quy tắc import xem [`spec.md` – mục 6.3](./spec.md#63-import-file-capacity--item-wo_config).
 
 | Cột trong file | Cột trong database |
 |---|---|
@@ -269,7 +269,7 @@ Dữ liệu `item` và `wo_config` được nhập từ file capacity (mẫu: [`
 
 ### 5.2. File BOM → `material_item`
 
-Mẫu: [`docs/bom.csv`](../docs/bom.csv). Quy tắc import xem [`spec.md` – mục 6.4](./spec.md#64-import-file-bom--material_item). Item phải đã có (từ file capacity).
+File mẫu tải ở trang Upload (cấu hình `Import:Samples`). Quy tắc import xem [`spec.md` – mục 6.4](./spec.md#64-import-file-bom--material_item). Item phải đã có (từ file capacity).
 
 | Cột trong file | Cột trong database |
 |---|---|

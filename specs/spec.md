@@ -125,7 +125,7 @@ QES/
 ├── Data/AppDbContext.cs
 ├── database/QES_create_tables.sql    # Migration: tạo bảng + dữ liệu ban đầu (mục 9)
 ├── wwwroot/                          # css/site.css, js/site.js, lib/ (bootstrap, jquery, jquery-validation)
-├── docs/                             # File CSV mẫu: capacity.csv, bom.csv (được copy khi publish)
+├── docs/                             # File CSV ví dụ: capacity.csv, bom.csv — app không đọc (file mẫu tải về lấy từ cấu hình Import:Samples, mục 8)
 └── Program.cs
 ```
 
@@ -248,7 +248,7 @@ Menu "Danh sách công đoạn". 23 trạm ban đầu do `database/QES_create_ta
 
 ### 5.5. Upload File — `/Import`
 
-Một trang có 2 tab: **Capacity** và **BOM** (`/Import?type=capacity|bom` mở sẵn tab; đổi tab thì URL cập nhật theo). Mỗi tab có mô tả ngắn định dạng file, nút **Tải file mẫu (.xlsx)** (`GET /Import/Sample?type=...`, kèm link nhỏ bản `.csv`) và ô chọn file `.xlsx` hoặc `.csv` (tối đa `Import:MaxFileSizeMB`, mặc định 5 MB) + nút **Kiểm tra file** (bị khóa sau khi bấm để tránh gửi 2 lần).
+Một trang có 2 tab: **Capacity** và **BOM** (`/Import?type=capacity|bom` mở sẵn tab; đổi tab thì URL cập nhật theo). Mỗi tab có mô tả ngắn định dạng file, nút **Tải file mẫu (.xlsx)** (`GET /Import/Sample?type=...`; không có bản tải `.csv`) và ô chọn file `.xlsx` hoặc `.csv` (tối đa `Import:MaxFileSizeMB`, mặc định 5 MB) + nút **Kiểm tra file** (bị khóa sau khi bấm để tránh gửi 2 lần).
 
 Luồng 2 bước:
 
@@ -291,7 +291,7 @@ Luồng 2 bước:
 
 **File tạm**: `token` là guid 32 ký tự hex (giá trị khác bị từ chối). File có hiệu lực **1 giờ** và chỉ dùng được **một lần**: Confirm với token sai, quá 1 giờ, đã xác nhận hoặc đã hủy (kể cả bấm Xác nhận 2 lần / 2 request song song) → "File đã được xử lý hoặc đã hết hạn, vui lòng upload lại." File bị xóa ngay khi Preview có lỗi, bấm Hủy, hoặc sau Confirm; rời trang Preview bằng link "Quay lại" hay đóng trình duyệt thì file còn lại đến lần dọn tiếp theo (khi có lần upload sau).
 
-**File mẫu** (`GET /Import/Sample?type=capacity|bom[&format=csv]`): tiêu đề + 1 dòng mẫu, mặc định `.xlsx`, dựng từ 2 file cố định `docs/capacity.csv`, `docs/bom.csv` (xem 6.5); `type` khác → 404.
+**File mẫu** (`GET /Import/Sample?type=capacity|bom`): file `.xlsx` gồm tiêu đề + 1 dòng mẫu, lấy từ cấu hình `Import:Samples` trong `appsettings.json` (xem 6.5, mục 8); `type` khác hoặc chưa cấu hình → 404. Không có bản tải `.csv`; upload vẫn nhận cả `.xlsx` và `.csv`.
 
 ### 5.6. BOM — `/Bom`
 
@@ -476,7 +476,7 @@ Sửa 3 giá trị dùng khi tính giá (bảng `system_config`, xem `DATABASE.m
 
 ### 6.3. Import file capacity → `item`, `wo_config`
 
-Mẫu: [`docs/capacity.csv`](../docs/capacity.csv)
+File mẫu: nút Tải file mẫu ở trang Upload (cấu hình `Import:Samples:capacity`, xem 6.5).
 
 ```
 no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024
@@ -495,7 +495,7 @@ no,name,item_no,dwg_no,total_h,classify,Metal002,Metal003,...,Metal024
 
 ### 6.4. Import file BOM → `material_item`
 
-Mẫu: [`docs/bom.csv`](../docs/bom.csv) (file tải về: tiêu đề + 1 dòng mẫu, xem 6.5).
+File mẫu: nút Tải file mẫu ở trang Upload (cấu hình `Import:Samples:bom`, xem 6.5).
 
 ```
 item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
@@ -520,7 +520,7 @@ item_no,dwg_no,qty,material_item,material_name,material_information,weight,bom
 - File **`.xlsx` (Excel)** hoặc **`.csv`** — cùng cột, cùng quy tắc; đọc thành các dòng ô chữ bằng `ImportService.ReadFileAsync`, rồi phần import capacity / BOM và bảng xem trước dùng chung các dòng đó.
   - `.xlsx`: đọc **sheet đầu tiên**, từ A1 đến dòng / cột cuối có dữ liệu; dòng 1 = tiêu đề, **số dòng = số dòng Excel** (dòng trống giữa file vẫn giữ chỗ, bị bỏ qua khi kiểm tra). Số lấy theo **giá trị thật** của ô, không theo định dạng hiển thị (vd. ô hiện `1.50` → `1.5`; mã dạng số `36729401` → `"36729401"`), qua decimal 15 chữ số có nghĩa để bỏ sai số nhị phân (`=0.1+0.2` → `0.3`). Ô công thức lấy giá trị Excel đã tính; file không lưu sẵn kết quả thì tự tính, tính không được → giữ nguyên công thức để bị báo lỗi "không phải số" (không im lặng thành ô trống). Ô lỗi (`#NAME?`, `#DIV/0!`...) → báo lỗi "không phải số". Lưu ý: công thức ra nhiều số lẻ (vd. `=1/3`) bị báo vượt số chữ số thập phân cho phép → dùng `ROUND`.
   - `.csv`: UTF-8 (có / không BOM), dấu phẩy phân cách, số thập phân dùng dấu chấm. Ô có thể đặt trong ngoặc kép theo RFC 4180 (`""` để viết dấu ngoặc kép; cho phép dấu phẩy / xuống dòng trong ô).
-- **File mẫu** tải về (`GET /Import/Sample?type=capacity|bom`, mặc định `.xlsx`; `&format=csv` → `.csv` UTF-8 có BOM): **dòng tiêu đề + 1 dòng mẫu**, lấy từ dòng tiêu đề và dòng dữ liệu đầu tiên của `docs/capacity.csv` / `docs/bom.csv` (`ImportService.BuildSample`). Bản `.xlsx`: tiêu đề in đậm, ghim dòng 1; cột mã / tên (`name`, `item_no`, `dwg_no`, `classify`, `material_*`) định dạng Text để Excel không đổi mã thành số, các cột còn lại ghi dạng số.
+- **File mẫu** tải về (`GET /Import/Sample?type=capacity|bom`, chỉ `.xlsx`; không có bản tải `.csv`): **dòng tiêu đề + 1 dòng mẫu**, lấy từ cấu hình `Import:Samples:capacity` / `Import:Samples:bom` trong `appsettings.json` (mục 8; `ImportService.BuildSample`), không đọc thư mục `docs/`. Cấu hình được đọc lại mỗi lần tải: sửa là áp dụng ngay, không cần build / khởi động lại. Tiêu đề in đậm, ghim dòng 1; cột mã / tên (`name`, `item_no`, `dwg_no`, `classify`, `material_*`) định dạng Text để Excel không đổi mã thành số, các cột còn lại ghi dạng số.
 - Kiểm tra **toàn bộ file trước**; có **bất kỳ lỗi nào** → không ghi gì, hiện danh sách lỗi (số dòng tính cả header là dòng 1).
 - **Cách viết thông báo lỗi**: mỗi lỗi gắn với cột (`ImportError.Column`), trang kiểm tra hiện dạng `cột: nội dung` nên nội dung **không lặp lại tên cột**, giá trị đặt trong **ngoặc kép**: `item_no: "N36691503" trùng với dòng 3.`, `Metal003: "abc" không phải số.`, `dwg_no: không được để trống.`. Các lỗi cùng nội dung trong một dòng được gom: `dwg_no, Metal005, Metal006: không được để trống.`. Lỗi không gắn với cột nào (thiếu cột, file rỗng) viết thành câu đầy đủ.
 - Dòng mà mọi ô đều trống được bỏ qua (không tính là dòng dữ liệu, nhưng vẫn được đếm khi đánh số dòng).
@@ -578,7 +578,7 @@ Dùng route mặc định `{controller=Bom}/{action=Index}/{id?}` (`/` = trang B
 | POST | `/Stations/EditCost` | Sửa giá công đoạn (chỉ giá; mã, tên giữ nguyên), giá đổi → thêm 1 dòng lịch sử giá (form: `Id`, `StationCost`, `returnUrl`) |
 | POST | `/Stations/SetActive` | Tạm dừng / kích hoạt lại (form: `id`, `active`, `returnUrl`) |
 | GET | `/Import?type=capacity\|bom` | Trang Upload File, mở sẵn tab theo `type` (mặc định capacity) |
-| GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu); thêm `&format=csv` → bản `.csv` |
+| GET | `/Import/Sample?type=capacity\|bom` | Tải file mẫu `.xlsx` (tiêu đề + 1 dòng mẫu, cấu hình `Import:Samples`) |
 | POST | `/Import/Preview`, `/Import/Confirm` | Import 2 bước (Confirm form: `token`, `type`, `plan`) |
 | POST | `/Import/Cancel` | Hủy sau bước Preview: xóa file tạm |
 | GET | `/Bom` | Chi tiết BOM (query: `search`, `page`, `pageSize`, `sortBy`, `sortDir`) |
@@ -626,7 +626,18 @@ Các action POST của Stations, Delete của Items và Calculate của BOM nh�
   },
   "Import": {
     "MaxFileSizeMB": 5,
-    "TempFolder": "App_Data/uploads"
+    "TempFolder": "App_Data/uploads",
+    "Samples": {
+      "capacity": [
+        { "Column": "no",       "Sample": "3905" },
+        { "Column": "item_no",  "Sample": "36729401" },
+        { "Column": "Metal002", "Sample": "0.5" }
+      ],
+      "bom": [
+        { "Column": "item_no",  "Sample": "36729401" },
+        { "Column": "bom",      "Sample": "0.02438" }
+      ]
+    }
   },
   "Logging": { "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning" } },
   "AllowedHosts": "*"
@@ -634,6 +645,7 @@ Các action POST của Stations, Delete của Items và Calculate của BOM nh�
 ```
 
 - `Import:MaxFileSizeMB`: thiếu hoặc ≤ 0 → 5. `Import:TempFolder`: tính từ thư mục gốc ứng dụng; thiếu → `App_Data/uploads`.
+- `Import:Samples:capacity`, `Import:Samples:bom`: file mẫu tải ở trang Upload (6.5) — danh sách cột **theo thứ tự cột của file**, mỗi cột `Column` (tên ở dòng tiêu đề) + `Sample` (giá trị ở dòng mẫu; ví dụ trên rút gọn, bản đầy đủ: capacity 29 cột `no` … `Metal024`, BOM 8 cột). Đọc lại mỗi lần tải nên sửa là áp dụng ngay. Thiếu cấu hình một loại → nút tải loại đó trả 404. Thêm / tạm dừng trạm thì sửa danh sách cột capacity cho khớp (import bắt buộc có cột của mọi trạm đang hoạt động, 6.3).
 - `appsettings.Development.json` ghi đè connection string cho máy local (`localhost\SQLEXPRESS`).
 
 `Program.cs` (rút gọn):
@@ -687,11 +699,11 @@ Triển khai IIS:
 
 1. Cài **ASP.NET Core 8.0 Hosting Bundle**.
 2. Chạy `database/QES_create_tables.sql` trên DB đích (mục 9) **trước** khi chép code mới.
-3. `dotnet publish -c Release -o ./publish` (file mẫu `docs/*.csv` được copy theo).
-3. Tạo site trên IIS trỏ tới `publish`, Application Pool **No Managed Code**.
-4. Connection string qua `appsettings.Production.json` hoặc biến môi trường `ConnectionStrings__DefaultConnection`.
-5. Cấp quyền tài khoản Application Pool: truy cập SQL Server và **ghi** vào thư mục `App_Data/uploads`.
-6. Server cần truy cập được `cdn.jsdelivr.net` để hiển thị icon, hoặc chép Bootstrap Icons vào `wwwroot/lib` (xem mục 2).
+3. `dotnet publish -c Release -o ./publish`. File mẫu nằm trong `appsettings.json` (`Import:Samples`, mục 8): server giữ `appsettings.json` riêng (không chép đè khi deploy) thì phải thêm mục này vào file đó.
+4. Tạo site trên IIS trỏ tới `publish`, Application Pool **No Managed Code**.
+5. Connection string qua `appsettings.Production.json` hoặc biến môi trường `ConnectionStrings__DefaultConnection`.
+6. Cấp quyền tài khoản Application Pool: truy cập SQL Server và **ghi** vào thư mục `App_Data/uploads`.
+7. Server cần truy cập được `cdn.jsdelivr.net` để hiển thị icon, hoặc chép Bootstrap Icons vào `wwwroot/lib` (xem mục 2).
 
 ## 11. Ngoài phạm vi / Hướng phát triển
 

@@ -3,7 +3,7 @@
 1. [Lịch sử giá công đoạn (`station_cost_history`)](#1-lịch-sử-giá-công-đoạn-station_cost_history--đã-làm) — đã làm, đã chạy script trên server
 2. [Refactor: MVC, giảm số file](#2-refactor-mvc-giảm-số-file--đã-xong) — đã xong
 3. [Dữ liệu lúc tính (`results_cost.calc_data`)](#3-dữ-liệu-lúc-tính-results_costcalc_data--đã-làm) — đã làm, đã chạy script trên server
-4. [Item nhiều phiên bản (`item.revision`)](#4-item-nhiều-phiên-bản-itemrevision--đã-làm) — đã làm, **chưa** chạy script trên server
+4. [Item nhiều phiên bản (`item.revision`)](#4-item-nhiều-phiên-bản-itemrevision--đã-làm) — đã làm, đã chạy script trên server
 5. [Việc còn mở](#5-việc-còn-mở)
 
 Kế hoạch cũ (chuyển Web API → MVC, giai đoạn 0–10, đã xong) xem trong git history (commit `0f8a207`).
@@ -260,7 +260,7 @@ Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.1. Quy tắc: [`spec.md`](./spec.
 - [x] BOM, kết quả (web + Excel 2 sheet), Lịch sử tính: hiện phiên bản; sắp theo Item = mã rồi phiên bản.
 - [x] 26 key ngôn ngữ mới (vi + ja), không có key thừa.
 - [x] Kiểm tra trên DB test local (54/54): tạo R1, cập nhật tại chỗ; tính → ẩn khỏi BOM, khóa ở Products (cả khi POST thẳng); upload lại không đổi → R2 (chép công đoạn / vật tư / dwg); sửa R2 chưa tính → tại chỗ, không tạo R3; chi tiết thay đổi capacity đúng thứ tự; item được tính giữa lúc kiểm tra và xác nhận → không ghi gì; thiếu `plan` → không ghi; xóa R2 chưa tính → upload lại tạo R2; Lịch sử / kết quả / Excel ghi (R2); sửa R2 (mã giữ nguyên); giao diện ja. Script nâng cấp từ bản cũ (và từ biến thể index `IX_item_Item_no`) chạy 2 lần không lỗi, dòng cũ = R1, chỉ còn ràng buộc mới, chặn trùng (mã, phiên bản). Kiểm tra lại PA2 (31/31). Build 0 cảnh báo, 0 lỗi.
-- [ ] Chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`) — **chờ xác nhận**. Code mới cần cột `revision` → chạy script **trước** khi deploy code mới. Code cũ vẫn chạy được với DB đã nâng cấp cho đến khi có R2 (code cũ coi `Item_no` là duy nhất).
+- [x] 25/12/2026: đã chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`) (chạy tay). Code mới cần cột `revision` nên script phải chạy **trước** khi deploy code mới. Code cũ vẫn chạy được với DB đã nâng cấp cho đến khi có R2 (code cũ coi `Item_no` là duy nhất).
 
 ### Rủi ro và lưu ý
 

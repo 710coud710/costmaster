@@ -24,12 +24,12 @@ public class ImportController(ImportService import, ILogger<ImportController> lo
         });
     }
 
-    // GET /Import/Sample?type=capacity|bom[&format=csv] — file mẫu: dòng tiêu đề + 1 dòng mẫu, mặc định .xlsx.
+    // GET /Import/Sample?type=capacity|bom — file mẫu .xlsx: dòng tiêu đề + 1 dòng mẫu (cấu hình Import:Samples).
     [HttpGet]
-    public IActionResult Sample(string? type, string? format)
+    public IActionResult Sample(string? type)
     {
         var t = ImportTypes.Normalize(type);
-        if (t is null || import.BuildSample(t, format) is not { } sample) return NotFound();
+        if (t is null || import.BuildSample(t) is not { } sample) return NotFound();
         return File(sample.Content, sample.ContentType, sample.FileName);
     }
 

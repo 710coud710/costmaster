@@ -19,6 +19,14 @@ public static class ImportTypes
     public static string Label(string type) => type == Bom ? "BOM" : "Capacity";
 }
 
+/// Một cột của file mẫu tải về (appsettings.json "Import:Samples:{type}", theo thứ tự cột):
+/// tên cột ở dòng tiêu đề và giá trị ở dòng mẫu.
+public class ImportSampleColumn
+{
+    public string Column { get; set; } = "";
+    public string? Sample { get; set; }
+}
+
 public record ImportError(int Row, string? Column, string Message);
 
 /// Kết quả import capacity / BOM (kiểm tra hoặc ghi thật).

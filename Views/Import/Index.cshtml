@@ -20,15 +20,12 @@
         </form>
     }
 
-    // Nút tải file mẫu: mặc định .xlsx (dòng tiêu đề + 1 dòng mẫu), kèm link bản .csv.
+    // Nút tải file mẫu .xlsx (dòng tiêu đề + 1 dòng mẫu, cấu hình Import:Samples). Không có bản tải .csv; upload vẫn nhận .csv.
     async Task SampleLinks(string type)
     {
-        <div class="d-flex align-items-center gap-2">
-            <a asp-action="Sample" asp-route-type="@type" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-download"></i> @L["Import.DownloadSample"]
-            </a>
-            <a asp-action="Sample" asp-route-type="@type" asp-route-format="csv" class="small">.csv</a>
-        </div>
+        <a asp-action="Sample" asp-route-type="@type" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-download"></i> @L["Import.DownloadSample"]
+        </a>
     }
 }
 

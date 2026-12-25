@@ -11,9 +11,4 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- File CSV mẫu cho /Import/Sample: cần có trong thư mục publish. -->
-    <None Update="docs\*.csv" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
-
 </Project>
