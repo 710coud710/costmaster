@@ -291,13 +291,6 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             foreach (var (id, s) in await RebuildSnapshotsAsync(old))
                 snapshots[id] = s;
 
-        // Cột trạm = các trạm có lúc tính của những item đang xem (trạm thêm sau không hiện với item tính trước đó).
-        var stations = snapshots.Values.SelectMany(s => s.Stations)
-            .DistinctBy(s => s.Id)
-            .OrderBy(s => s.Code, StringComparer.OrdinalIgnoreCase)
-            .Select(s => new StationColumnDto(s.Id, s.Code, s.Name))
-            .ToList();
-
         var byItem = results.ToDictionary(r => r.ItemId);
         var rows = ids.Where(byItem.ContainsKey).Select(id =>
         {
@@ -310,12 +303,80 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
                 CalculatedAt = r.CreateAt,
                 CalculatedBy = r.CreateBy,
                 Config = s.Config,
-                StationCosts = s.Stations.ToDictionary(x => x.Id, x => x.Cost),
                 Times = s.Stations.Where(x => x.Time != 0).ToDictionary(x => x.Id, x => x.Time),
             };
         }).ToList();
 
-        return new BomResultViewModel { Stations = stations, Rows = rows };
+        // Gom item theo bảng giá: thứ tự bảng giá theo thời điểm tính sớm nhất, item trong mỗi bảng giá theo thứ tự itemIds.
+        var groups = new List<(BomCalcSnapshot Prices, List<BomResultRowDto> Rows)>();
+        foreach (var r in rows.OrderBy(r => r.CalculatedAt))
+            if (!groups.Any(g => SamePrices(g.Prices, snapshots[r.ItemId])))
+                groups.Add((snapshots[r.ItemId], []));
+        foreach (var r in rows)
+            groups.First(g => SamePrices(g.Prices, snapshots[r.ItemId])).Rows.Add(r);
+
+        return new BomResultViewModel
+        {
+            Groups = groups.Select((g, i) => new BomPriceGroup
+            {
+                No = i + 1,
+                Config = g.Prices.Config,
+                Stations = g.Prices.Stations
+                    .OrderBy(s => s.Code, StringComparer.OrdinalIgnoreCase)
+                    .Select(s => new StationColumnDto(s.Id, s.Code, s.Name, s.Cost))
+                    .ToList(),
+                Rows = g.Rows,
+                Changes = i == 0 ? [] : DescribeChanges(groups[i - 1].Prices, g.Prices),
+            }).ToList(),
+        };
+    }
+
+    ///
+    /// Cùng bảng giá: cùng cấu hình và cùng mã, tên, giá của mọi trạm (so theo giá trị: 1916 = 1916.000000).
+    /// Thời gian và vật tư không tính (mỗi item hiện trên dòng riêng).
+    ///
+    private static bool SamePrices(BomCalcSnapshot a, BomCalcSnapshot b) =>
+        a.Config == b.Config
+        && a.Stations.Select(s => (s.Id, s.Code, s.Name, s.Cost)).OrderBy(s => s.Id)
+            .SequenceEqual(b.Stations.Select(s => (s.Id, s.Code, s.Name, s.Cost)).OrderBy(s => s.Id));
+
+    ///
+    /// Những chỗ bảng giá <paramref name="cur"/> khác bảng giá liền trước <paramref name="prev"/>: cấu hình, giá trạm,
+    /// trạm mới / không có, tên trạm. Hai giá giống nhau khi làm tròn 2 số lẻ → ghi đủ số lẻ để thấy chỗ khác.
+    ///
+    private List<string> DescribeChanges(BomCalcSnapshot prev, BomCalcSnapshot cur)
+    {
+        string Pair(decimal? a, decimal? b, Func<decimal?, string> format, string suffix = "")
+        {
+            var full = format(a) == format(b);
+            string Text(decimal? v) => v is null ? L["Station.NoCostYet"].Value : (full ? Fmt.Num(v) : format(v)) + suffix;
+            return $"{Text(a)} → {Text(b)}";
+        }
+
+        var changes = new List<string>();
+        foreach (var key in PricingConfig.Keys)
+        {
+            decimal a = prev.Config.ValueOf(key), b = cur.Config.ValueOf(key);
+            if (a == b) continue;
+            changes.Add($"{L[PricingConfig.NameOf(key)]}: " + (key == PricingConfig.UsdMarkupKey
+                ? Pair(a, b, Fmt.Num, "%")
+                : Pair(a, b, Fmt.Money)));
+        }
+
+        var before = prev.Stations.ToDictionary(s => s.Id);
+        var after = cur.Stations.ToDictionary(s => s.Id);
+        var all = cur.Stations.Concat(prev.Stations.Where(s => !after.ContainsKey(s.Id)))
+            .OrderBy(s => s.Code, StringComparer.OrdinalIgnoreCase);
+        foreach (var s in all)
+        {
+            if (!before.TryGetValue(s.Id, out var p)) { changes.Add(L["Result.ChangeStationAdded", s.Code]); continue; }
+            if (!after.ContainsKey(s.Id)) { changes.Add(L["Result.ChangeStationMissing", s.Code]); continue; }
+            if (p.Code != s.Code || p.Name != s.Name)
+                changes.Add(L["Result.ChangeStationName", s.Code, p.Code == s.Code ? p.Name : $"{p.Code} {p.Name}", s.Name]);
+            if (p.Cost != s.Cost)
+                changes.Add($"{s.Code}: {Pair(p.Cost, s.Cost, Fmt.Money2)}");
+        }
+        return changes;
     }
 
     ///
@@ -358,14 +419,32 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
     public static string ExcelFileName(DateTime utcNow) =>
         $"bang_tinh_gia_tkl_{utcNow.AddHours(7).ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)}.xlsx";
 
+    ///
     /// File .xlsx của bảng kết quả; tiêu đề, header, tên sheet theo ngôn ngữ đang chọn.
+    /// Mỗi bảng giá một sheet "Bảng tính giá" (nhiều bảng giá → "Bảng tính giá (1)", "(2)"...), cuối cùng là sheet "Tỉ giá".
+    ///
     public byte[] ExportExcel(BomResultViewModel data)
     {
-        var tiers = BomResultViewModel.PriceTiers;
-        var stations = data.Stations;
-
         using var wb = new XLWorkbook();
-        var ws = wb.Worksheets.Add(L["Result.PriceTab"].Value);
+        foreach (var g in data.Groups)
+            AddPriceSheet(wb, g, data.Mixed);
+        AddExchangeSheet(wb, data);
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
+    ///
+    /// Sheet "Bảng tính giá" của một bảng giá: header 2 dòng với giá nhân công / giá công đoạn của bảng giá đó (ô số).
+    /// Nhiều bảng giá → dòng 2 ghi chỗ khác bảng giá liền trước (sheet đầu để trống).
+    ///
+    private void AddPriceSheet(XLWorkbook wb, BomPriceGroup group, bool mixed)
+    {
+        var tiers = BomResultViewModel.PriceTiers;
+        var stations = group.Stations;
+
+        var ws = wb.Worksheets.Add(mixed ? $"{L["Result.PriceTab"].Value} ({group.No})" : L["Result.PriceTab"].Value);
 
         // Cột: Item, Mã bản vẽ, Giá gốc, các cột đơn giá, 3 chi phí, các trạm, Total.
         var colPrice = 3;
@@ -377,6 +456,11 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         // ---- Tiêu đề ----
         ws.Cell(1, 1).Value = L["Result.Heading"].Value;
         ws.Range(1, 1, 1, lastCol).Merge().Style.Font.SetBold().Font.SetFontSize(14);
+        if (mixed && group.Changes.Count > 0)
+        {
+            ws.Cell(2, 1).Value = L["Result.GroupChanges", group.No - 1, string.Join(" · ", group.Changes)].Value;
+            ws.Cell(2, 1).Style.Font.SetFontColor(XLColor.Red);
+        }
 
         // ---- Header dòng trên (4): Giá gốc, %, đơn giá nhân công, giá công đoạn trạm ----
         const int top = 4, head = 5, firstData = 6;
@@ -387,16 +471,13 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
             c.Value = tiers[i].Percent / 100m;
             c.Style.NumberFormat.Format = "0.00%";
         }
-        // Giá nhân công lúc tính; item tính với cấu hình khác nhau → "a / b" như trang kết quả.
+        // Giá nhân công và giá công đoạn (ô số, đủ số lẻ; trống = chưa có giá) của bảng giá này.
         ws.Cell(top, colCost + 1).Value = L["Result.UnitPrice"].Value + "\n"
-            + L["Result.PerMinute", BomResultViewModel.ConfigText(data.Rows, c => c.LaborRate, v => Fmt.Money(v))].Value;
-        // Giá công đoạn lúc tính: một giá → ô số (đủ số lẻ); item tính với giá khác nhau → chữ "a / b" như trang kết quả.
+            + L["Result.PerMinute", Fmt.Money(group.Config.LaborRate)].Value;
         for (var i = 0; i < stations.Count; i++)
         {
             var c = ws.Cell(top, colStation + i);
-            var costs = BomResultViewModel.StationCostsOf(data.Rows, stations[i].Id);
-            if (costs.Count == 1) c.Value = costs[0];
-            else if (costs.Count > 1) c.Value = string.Join(" / ", costs.Select(v => Fmt.Money2(v)));
+            if (stations[i].Cost is { } cost) c.Value = cost;
             c.Style.NumberFormat.Format = StationCostFormat;
         }
 
@@ -422,7 +503,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
 
         // ---- Dữ liệu ----
         var row = firstData;
-        foreach (var r in data.Rows)
+        foreach (var r in group.Rows)
         {
             ws.Cell(row, 1).Value = r.ItemNo;
             ws.Cell(row, 2).Value = r.DwgNo;
@@ -452,25 +533,22 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         ws.Row(head).Height = 45;
         ws.Row(top).Height = 30;
         ws.SheetView.Freeze(head, 1);
-
-        AddExchangeSheet(wb, data);
-
-        using var ms = new MemoryStream();
-        wb.SaveAs(ms);
-        return ms.ToArray();
     }
 
     /// 
     /// Sheet "Tỉ giá" (tab "Giá bán kinh doanh" trên web): mỗi item × mỗi mức Lot (1, 2, 5, 10, 20) một dòng — Item, Item Name = DWG No,
     /// Lot, VND = đơn giá mức đó, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) theo cấu hình lúc tính của item
     /// (<see cref="PricingConfig.UsdOf"/>, = công thức Excel =ROUND(E/$H$1*1.05,2) với 26,266 và +5%).
-    /// 
+    /// Nhiều bảng giá → thêm 2 cột Tỉ giá, % cộng thêm của từng dòng.
+    ///
     private void AddExchangeSheet(XLWorkbook wb, BomResultViewModel data)
     {
         var tiers = BomResultViewModel.PriceTiers;
         var ws = wb.Worksheets.Add(L["Result.RateSheet"].Value);
 
-        string[] headers = [L["Field.Item"].Value, L["Result.ItemName"].Value, L["Field.Lot"].Value, "VND", "USD"];
+        string[] headers = data.Mixed
+            ? [L["Field.Item"].Value, L["Result.ItemName"].Value, L["Field.Lot"].Value, "VND", "USD", L["Field.UsdRate"].Value, L["Field.UsdMarkup"].Value]
+            : [L["Field.Item"].Value, L["Result.ItemName"].Value, L["Field.Lot"].Value, "VND", "USD"];
         for (var i = 0; i < headers.Length; i++) ws.Cell(1, i + 1).Value = headers[i];
         ws.Range(1, 1, 1, headers.Length).Style.Font.SetBold()
             .Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
@@ -489,6 +567,13 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
                 var usd = ws.Cell(row, 5);
                 if (r.Config.UsdOf(vnd) is { } u) usd.Value = u;
                 usd.Style.NumberFormat.Format = UsdFormat;
+                if (data.Mixed)
+                {
+                    // Giá trị đủ số lẻ; tỉ giá hiện phân cách nghìn, % hiện kiểu General (5, 5.5).
+                    ws.Cell(row, 6).Value = r.Config.UsdRate;
+                    ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";
+                    ws.Cell(row, 7).Value = r.Config.UsdMarkupPercent;
+                }
                 row++;
             }
         }
@@ -501,6 +586,7 @@ public class BomService(AppDbContext db, PriceProductService priceProducts, Syst
         ws.Column(2).Width = 45;
         ws.Column(3).Width = 8;
         ws.Columns(4, 5).Width = 13;
+        if (data.Mixed) ws.Columns(6, 7).Width = 16;
         ws.SheetView.FreezeRows(1);
     }
 

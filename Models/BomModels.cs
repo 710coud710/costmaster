@@ -70,11 +70,8 @@ public record BomCalcStation(int Id, string Code, string Name, decimal? Cost, de
 /// Một vật tư lúc tính: SKU (material_no), BOM, đơn giá VND (getPriceProduct), thành tiền = Price × Bom (chưa làm tròn).
 public record BomCalcMaterial(string MaterialNo, decimal Bom, decimal Price, decimal Cost);
 
-///
-/// Một cột trạm trên trang kết quả (Metal002, Metal003...). Giá công đoạn trên header là giá lúc tính của từng item
-/// (<see cref="BomResultRowDto.StationCosts"/>, <see cref="BomResultViewModel.StationCostsOf"/>).
-///
-public record StationColumnDto(int Id, string Code, string Name);
+/// Một cột trạm của một bảng giá (Metal002, Metal003...): giá công đoạn lúc tính (VND / phút, null = chưa có giá).
+public record StationColumnDto(int Id, string Code, string Name, decimal? Cost);
 
 /// Một dòng trang kết quả tính: item + results_cost + thời gian (phút) tại từng trạm.
 public class BomResultRowDto
@@ -91,53 +88,48 @@ public class BomResultRowDto
     public DateTime CalculatedAt { get; set; }
     /// Người tính (create_by).
     public string CalculatedBy { get; set; } = null!;
-    /// Cấu hình (giá nhân công, tỉ giá, % USD) lúc tính (calc_data).
+    /// Cấu hình (giá nhân công, tỉ giá, % USD) lúc tính (calc_data), = cấu hình của bảng giá chứa item.
     public PricingConfig Config { get; set; } = null!;
-    ///
-    /// station Id → giá công đoạn (VND / phút) lúc tính (calc_data); null / không có khóa = trạm chưa có giá lúc tính.
-    ///
-    public Dictionary<int, decimal?> StationCosts { get; set; } = [];
     /// station Id → time (phút) lúc tính (calc_data). Trạm item không đi qua thì không có khóa (hiển thị 0).
     public Dictionary<int, decimal> Times { get; set; } = [];
     /// Σ time các trạm của item (phút).
     public decimal TotalTime => Times.Values.Sum();
 }
 
+///
+/// Các item tính với cùng một bảng giá: cùng cấu hình (giá nhân công, tỉ giá, % USD) và cùng mã, tên, giá của mọi trạm
+/// lúc tính (results_cost.calc_data). Mỗi bảng giá là một bảng trên trang kết quả và một sheet Excel, header ghi đúng giá của nhóm.
+///
+public class BomPriceGroup
+{
+    /// Số thứ tự (#1, #2...) theo thời điểm tính sớm nhất của nhóm.
+    public int No { get; init; }
+    public PricingConfig Config { get; init; } = null!;
+    /// Cột trạm, sắp theo mã, kèm giá lúc tính.
+    public List<StationColumnDto> Stations { get; init; } = [];
+    /// Item của nhóm, theo thứ tự itemIds.
+    public List<BomResultRowDto> Rows { get; init; } = [];
+    /// Khác bảng giá liền trước (#No - 1) ở đâu, đã dịch (vd. "Metal005: 6,598.58 → 7,000.00"). Nhóm đầu: rỗng.
+    public List<string> Changes { get; init; } = [];
+}
+
 /// Trang kết quả tính (GET /Bom/Result?itemIds=...), cũng là dữ liệu xuất Excel.
 public class BomResultViewModel
 {
-    /// Cột trạm (Metal002...), sắp theo station_code.
-    public List<StationColumnDto> Stations { get; init; } = [];
-    public List<BomResultRowDto> Rows { get; init; } = [];
+    /// Các bảng giá, theo thời điểm tính sớm nhất. Thường chỉ 1.
+    public List<BomPriceGroup> Groups { get; init; } = [];
 
-    /// 
+    /// Mọi item đang xem: theo bảng giá, trong mỗi bảng giá theo thứ tự itemIds.
+    public List<BomResultRowDto> Rows => Groups.SelectMany(g => g.Rows).ToList();
+
+    /// Các item được tính với nhiều bảng giá khác nhau → trang / Excel tách thành nhiều bảng.
+    public bool Mixed => Groups.Count > 1;
+
+    ///
     /// Giá gốc = ROUND(NVL + nhân công + công đoạn, -2), như Excel =ROUND(SUM($K:$M),-2). Thiếu một chi phí → null.
-    /// 
+    ///
     public static decimal? BasePriceOf(decimal? costSum) =>
         costSum is { } s ? PriceTier.RoundHundred(s) : null;
-
-    /// 
-    /// Giá trị cấu hình cho header (đơn giá nhân công, tỉ giá, % USD) của các item đang xem. Mở từ Lịch sử có thể gồm item
-    /// tính trước / sau một lần đổi cấu hình → liệt kê các giá trị theo thứ tự thời điểm tính, ngăn bằng " / " (vd. "26,266 / 26,500").
-    /// Giá từng dòng vẫn tính theo cấu hình riêng của item (<see cref="BomResultRowDto.Config"/>).
-    /// 
-    public static string ConfigText(IEnumerable<BomResultRowDto> rows, Func<PricingConfig, decimal> value, Func<decimal, string> format) =>
-        string.Join(" / ", rows.OrderBy(r => r.CalculatedAt).Select(r => value(r.Config)).Distinct().Select(format));
-
-    /// Các item đang xem được tính với cấu hình khác nhau (header ghi nhiều giá trị).
-    public static bool MixedConfig(IEnumerable<BomResultRowDto> rows) => rows.Select(r => r.Config).Distinct().Count() > 1;
-
-    ///
-    /// Giá công đoạn của một trạm cho header cột trạm: giá lúc tính của các item đang xem, theo thứ tự thời điểm tính,
-    /// bỏ trùng và bỏ trống. Thường 1 giá; item tính trước / sau một lần đổi giá → nhiều giá (header ghi "a / b").
-    /// Trạm chưa từng có giá → danh sách rỗng (ô trống).
-    ///
-    public static List<decimal> StationCostsOf(IEnumerable<BomResultRowDto> rows, int stationId) =>
-        rows.OrderBy(r => r.CalculatedAt)
-            .Select(r => r.StationCosts.GetValueOrDefault(stationId))
-            .OfType<decimal>()
-            .Distinct()
-            .ToList();
 
     /// 
     /// Các cột "Đơn giá sản xuất tại ADV (VND)" theo số lượng: Đơn giá = ROUND(Giá gốc × Percent / 100, -2).

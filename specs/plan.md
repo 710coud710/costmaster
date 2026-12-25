@@ -204,9 +204,12 @@ Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.6. Quy tắc: [`spec.md`](./spec.
 |---|---|---|
 | Nơi lưu | 1 cột `calc_data NVARCHAR(MAX) NULL` trong `results_cost` | Theo yêu cầu; ghi cùng dòng kết quả, một lần SaveChanges. Không cần bảng chi tiết |
 | Trạm lưu vào JSON | **Mọi trạm** (kể cả tạm dừng, chưa có giá), `time` = 0 nếu item không đi qua | Header trang kết quả hiện giá mọi cột trạm; ~2–3 KB / item |
-| Cột trạm trên trang kết quả | Các trạm có trong JSON của những item đang xem | Trạm thêm sau không hiện với item tính trước |
+| Cột trạm trên trang kết quả | Các trạm trong JSON của bảng giá đó (xem PA2 bên dưới) | Trạm thêm sau không hiện với item tính trước |
 | Kết quả cũ (`calc_data` NULL) | Không ghi bù; khi xem thì dựng lại từ lịch sử giá / cấu hình tại `create_at`, thời gian theo `wo_config` hiện tại | Không biết chắc thời gian lúc đó; giữ cách hiện cũ cho các dòng này |
 | Vật tư | Lưu, chưa hiển thị | Yêu cầu chỉ cần lưu để truy vấn lại (`OPENJSON(calc_data, '$.materials')`) |
+| Xem chung item có `calc_data` khác nhau | **PA2**: tách theo bảng giá (cấu hình + mã / tên / giá mọi trạm), mỗi bảng giá 1 bảng trên web + 1 sheet Excel, ghi chỗ khác bảng giá trước | Chọn giữa 3 phương án (PA1: 1 bảng ghi "a / b"; PA2: tách bảng; PA3: không cho xem chung). PA2 giữ header đúng tuyệt đối và ô Excel là số; chỉ 1 bảng giá thì giống như trước |
+| Khi nào là "khác bảng giá" | Khác bất kỳ: 1 trong 3 cấu hình, giá / mã / tên một trạm, có trạm mới | Header luôn đúng; thêm trạm hiếm và đúng là bảng giá đã đổi. Thời gian, vật tư không tính (đã hiện từng dòng) |
+| Excel nhiều bảng giá | Mỗi bảng giá 1 sheet "Bảng tính giá (n)"; sheet "Tỉ giá" vẫn 1 bảng, thêm cột Tỉ giá / % cộng thêm | Mỗi sheet đúng mẫu, giữ cố định header; sheet Tỉ giá vẫn lọc được |
 
 ### Đã làm
 
@@ -216,6 +219,8 @@ Thiết kế: [`DATABASE.md`](./DATABASE.md) 3.6. Quy tắc: [`spec.md`](./spec.
 - [x] `BomService.CalculateAsync`: ghi JSON cho từng item lưu được; `Compute` trả thêm danh sách vật tư đã tính.
 - [x] `BomService.GetResultAsync`: cấu hình, giá trạm, thời gian, cột trạm lấy từ JSON; dòng NULL → `RebuildSnapshotsAsync` (cách cũ). Excel dùng cùng dữ liệu.
 - [x] Kiểm tra trên DB test local (20/20): JSON đủ cấu hình / 23 trạm / giá đủ số lẻ / Metal021 `null` / thời gian / vật tư; sau khi đổi giá trạm, sửa dòng lịch sử giá, nhân đôi cấu hình, đổi `wo_config`, thêm trạm → trang kết quả và file Excel **giống hệt** trước; dòng cũ NULL vẫn hiện (theo lịch sử); xem chung dòng mới + cũ; giao diện ja. Script chạy trên DB chưa có cột → thêm cột, chạy lại 2 lần không lỗi.
+- [x] PA2 (nhiều bảng giá): `BomPriceGroup` (`Models/BomModels.cs`); `GetResultAsync` gom item theo bảng giá (`SamePrices`), ghi chỗ khác (`DescribeChanges`); `Views/Bom/Result.cshtml` mỗi bảng giá 1 bảng ở cả 2 tab; `ExportExcel` mỗi bảng giá 1 sheet. Bỏ cách ghi "a / b" (`ConfigText`, `MixedConfig`, `StationCostsOf`, key `Result.MixedConfig` / `Result.MixedStationCost`), thêm 6 key `Result.*` (vi + ja). Sau đó bỏ dòng "N item · tính lúc / từ … đến …" (key `GroupAt`, `GroupRange`) trên web và Excel; Excel dòng 2 chỉ ghi chỗ khác bảng giá trước.
+- [x] Kiểm tra PA2 trên DB test local (29/29): 1 bảng giá (dòng cũ dựng lại + dòng mới cùng giá) → 1 bảng, không cảnh báo, Excel 2 sheet như cũ; đổi giá Metal005 + giá nhân công, thêm trạm → 3 bảng giá đúng thứ tự, header đúng từng nhóm, dòng "Khác bảng giá", tab Giá bán tách theo nhóm; Excel 3 sheet giá (ô số, đủ số lẻ) + sheet Tỉ giá 7 cột; dòng cũ (danh sách trạm hiện tại) với dòng mới → "không có trạm này"; ja.
 - [x] 23/12/2026: đã chạy `database/QES_create_tables.sql` trên server `192.168.4.10` (DB `QES`): thêm cột `calc_data` NVARCHAR(MAX) NULL; 2 dòng `results_cost` cũ để NULL; số dòng các bảng khác không đổi. Code mới đọc cột này, nên bản code cũ vẫn chạy được (không đọc cột), còn bản mới cần DB đã có cột.
 
 ## 4. Việc còn mở

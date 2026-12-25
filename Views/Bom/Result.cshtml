@@ -5,12 +5,21 @@
     var first = Fmt.Time(Model.Rows.Min(r => r.CalculatedAt));
     var last = Fmt.Time(Model.Rows.Max(r => r.CalculatedAt));
     var users = string.Join(", ", Model.Rows.Select(r => r.CalculatedBy).Distinct());
-    // Giá trị cấu hình lúc tính của các item đang xem; khác nhau → liệt kê "a / b" (BomResultViewModel.ConfigText).
-    var laborRates = BomResultViewModel.ConfigText(Model.Rows, c => c.LaborRate, v => Fmt.Money(v));
-    var usdRates = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdRate, v => Fmt.Money(v));
-    var usdMarkups = BomResultViewModel.ConfigText(Model.Rows, c => c.UsdMarkupPercent, v => $"+{Fmt.Num(v)}%");
-    var mixedTitle = BomResultViewModel.MixedConfig(Model.Rows)
-        ? L["Result.MixedConfig"].Value : null;
+}
+
+@* Nhiều bảng giá (giá công đoạn / cấu hình lúc tính khác nhau): mỗi bảng giá một bảng, trên bảng ghi tiêu đề + chỗ khác bảng giá trước. *@
+@{
+    void GroupHead(BomPriceGroup g)
+    {
+        if (!Model.Mixed) return;
+        <div class="mb-2 @(g.No > 1 ? "mt-4" : "")">
+            <span class="fw-bold">@L["Result.GroupTitle", g.No]</span>
+            @if (g.Changes.Count > 0)
+            {
+                <div class="small text-danger">@L["Result.GroupChanges", g.No - 1, string.Join(" · ", g.Changes)]</div>
+            }
+        </div>
+    }
 }
 
 <div class="page-header">
@@ -49,134 +58,135 @@
 <div class="tab-content card border-top-0 rounded-0 rounded-bottom">
     @* ---------- Bảng tính giá ---------- *@
     <div class="tab-pane fade show active card-body" id="pane-price" role="tabpanel" aria-labelledby="tab-price">
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table">
-                <thead>
-                    @* Dòng trên: % từng cột đơn giá, đơn giá nhân công, giá công đoạn từng trạm. *@
-                    <tr>
-                        <th class="sticky-col"></th>
-                        <th></th>
-                        <th class="price-pct">@L["Result.BasePrice"]</th>
-                        @foreach (var tier in BomResultViewModel.PriceTiers)
-                        {
-                            <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
-                        }
-                        <th></th>
-                        <th class="price-pct" title="@mixedTitle">@L["Result.UnitPrice"]<br />@L["Result.PerMinute", laborRates]</th>
-                        <th></th>
-                        @* Giá công đoạn lúc tính (results_cost.calc_data); item tính với giá khác nhau → "a / b". Tooltip: giá đủ số lẻ. *@
-                        @foreach (var s in Model.Stations)
-                        {
-                            var costs = BomResultViewModel.StationCostsOf(Model.Rows, s.Id);
-                            var fullCosts = costs.Count == 0 ? null : string.Join(" / ", costs.Select(v => Fmt.Num(v)));
-                            var costTitle = costs.Count > 1 ? L["Result.MixedStationCost", fullCosts!].Value : fullCosts;
-                            <th class="price-pct num" title="@costTitle">@(string.Join(" / ", costs.Select(v => Fmt.Money2(v))))</th>
-                        }
-                        <th></th>
-                    </tr>
-                    <tr>
-                        <th class="sticky-col">@L["Field.Item"]</th>
-                        <th>@L["Field.DrawingNo"]</th>
-                        <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", 1]</th>
-                        @foreach (var tier in BomResultViewModel.PriceTiers)
-                        {
-                            <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", tier.Quantity]</th>
-                        }
-                        <th class="price-col">@L["Result.MaterialCost"]<br />(VND)</th>
-                        <th class="price-col">@L["Result.LaborCost"]<br />(VND)</th>
-                        <th class="price-col">@L["Result.ProcessCost"]<br />(VND)</th>
-                        @* <th>Phân loại</th> *@
-                        @foreach (var s in Model.Stations)
-                        {
-                            <th class="num" title="@s.Name">@s.Code</th>
-                        }
-                        <th class="num">@L["Result.Total"]</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Model.Rows)
-                    {
+        @if (Model.Mixed)
+        {
+            <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle"></i> @L["Result.MixedGroups", Model.Rows.Count, Model.Groups.Count]</div>
+        }
+        @foreach (var g in Model.Groups)
+        {
+            GroupHead(g);
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table">
+                    <thead>
+                        @* Dòng trên: % từng cột đơn giá, đơn giá nhân công, giá công đoạn từng trạm. *@
                         <tr>
-                            <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
-                            <td class="text-nowrap">@r.DwgNo</td>
-                            @{ var basePrice = BomResultViewModel.BasePriceOf(r.CostSum); }
-                            <td class="num">@Fmt.Money(basePrice)</td>
+                            <th class="sticky-col"></th>
+                            <th></th>
+                            <th class="price-pct">@L["Result.BasePrice"]</th>
                             @foreach (var tier in BomResultViewModel.PriceTiers)
                             {
-                                <td class="num">@Fmt.Money(tier.PriceOf(basePrice))</td>
+                                <th class="price-pct">@tier.Percent.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)%</th>
                             }
-                            <td class="num">@Fmt.Money(r.MaterialCost)</td>
-                            <td class="num">@Fmt.Money(r.LaborCost)</td>
-                            <td class="num">@Fmt.Money(r.ProcessCost)</td>
-                            @* <td></td> Phân loại: công thức bổ sung sau *@
-                            @foreach (var s in Model.Stations)
+                            <th></th>
+                            <th class="price-pct">@L["Result.UnitPrice"]<br />@L["Result.PerMinute", Fmt.Money(g.Config.LaborRate)]</th>
+                            <th></th>
+                            @* Giá công đoạn lúc tính của bảng giá này (results_cost.calc_data), 2 số lẻ; trống = chưa có giá. Tooltip: giá đủ số lẻ. *@
+                            @foreach (var s in g.Stations)
                             {
-                                <td class="num">@(r.Times.TryGetValue(s.Id, out var t) ? Fmt.Num(t) : "0")</td>
+                                <th class="price-pct num" title="@(s.Cost is null ? null : Fmt.Num(s.Cost))">@Fmt.Money2(s.Cost)</th>
                             }
-                            <td class="num fw-semibold">@Fmt.Num(r.TotalTime)</td>
+                            <th></th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        @* <div class="text-muted small mt-2">
-            Cột Metal: thời gian (phút) của item tại từng trạm theo cấu hình công đoạn, không đi qua trạm → 0. Total = tổng các trạm (phút).
-            Chi phí NVL = Σ (giá VND của vật tư theo báo giá đã duyệt × BOM); để trống khi có vật tư thiếu giá hoặc BOM.
-            Chi phí nhân công = Total (phút) × giá nhân công (VND/phút) lúc tính.
-            Chi phí công đoạn = Σ (thời gian tại trạm × giá công đoạn của trạm).
-            Giá gốc = (Chi phí NVL + nhân công + công đoạn) làm tròn trăm đồng; các cột đơn giá = Giá gốc × % ghi trên tiêu đề, làm tròn trăm đồng; thiếu một chi phí → để trống.
-            Phân loại để trống cho đến khi có công thức tính.
-        </div> *@
+                        <tr>
+                            <th class="sticky-col">@L["Field.Item"]</th>
+                            <th>@L["Field.DrawingNo"]</th>
+                            <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", 1]</th>
+                            @foreach (var tier in BomResultViewModel.PriceTiers)
+                            {
+                                <th class="price-col">@L["Result.AdvUnitPrice"]<br />@L["Result.Pcs", tier.Quantity]</th>
+                            }
+                            <th class="price-col">@L["Result.MaterialCost"]<br />(VND)</th>
+                            <th class="price-col">@L["Result.LaborCost"]<br />(VND)</th>
+                            <th class="price-col">@L["Result.ProcessCost"]<br />(VND)</th>
+                            @* <th>Phân loại</th> *@
+                            @foreach (var s in g.Stations)
+                            {
+                                <th class="num" title="@s.Name">@s.Code</th>
+                            }
+                            <th class="num">@L["Result.Total"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in g.Rows)
+                        {
+                            <tr>
+                                <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
+                                <td class="text-nowrap">@r.DwgNo</td>
+                                @{ var basePrice = BomResultViewModel.BasePriceOf(r.CostSum); }
+                                <td class="num">@Fmt.Money(basePrice)</td>
+                                @foreach (var tier in BomResultViewModel.PriceTiers)
+                                {
+                                    <td class="num">@Fmt.Money(tier.PriceOf(basePrice))</td>
+                                }
+                                <td class="num">@Fmt.Money(r.MaterialCost)</td>
+                                <td class="num">@Fmt.Money(r.LaborCost)</td>
+                                <td class="num">@Fmt.Money(r.ProcessCost)</td>
+                                @* <td></td> Phân loại: công thức bổ sung sau *@
+                                @foreach (var s in g.Stations)
+                                {
+                                    <td class="num">@(r.Times.TryGetValue(s.Id, out var t) ? Fmt.Num(t) : "0")</td>
+                                }
+                                <td class="num fw-semibold">@Fmt.Num(r.TotalTime)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 
     @* ---------- Giá bán kinh doanh: mỗi item × mỗi mức Lot một dòng, Item Name = DWG No, USD = ROUND(VND / tỉ giá × (1 + % cộng thêm), 2) ---------- *@
     <div class="tab-pane fade card-body" id="pane-rate" role="tabpanel" aria-labelledby="tab-rate">
-        @* Tỉ giá lúc tính dùng để quy đổi, đặt ngay trên bảng để dễ quan sát. *@
-        <div class="rate-info mb-2" title="@mixedTitle">
-            <span class="text-muted">@L["Result.RateLabel"]</span>
-            <span class="fw-bold">1 USD = @usdRates VND</span>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table rate-table">
-                <thead>
-                    @* Dòng trên: phần cộng thêm (+5%) trên cột USD. *@
-                    <tr>
-                        <th class="sticky-col"></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th class="price-pct" title="@mixedTitle">@usdMarkups</th>
-                    </tr>
-                    <tr>
-                        <th class="sticky-col" title="@L["Field.Item"]">@L["Field.Item"]</th>
-                        <th class="rate-name" title="@L["Result.ItemNameTitle"]">@L["Result.ItemName"]</th>
-                        <th title="@L["Result.QuantityPcs"]">@L["Field.Lot"]</th>
-                        <th class="price-col">VND</th>
-                        <th class="price-col">USD</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in Model.Rows)
-                    {
-                        var basePrice = BomResultViewModel.BasePriceOf(r.CostSum);
-                        var firstTier = true;
-                        foreach (var tier in BomResultViewModel.PriceTiers)
+        @foreach (var g in Model.Groups)
+        {
+            GroupHead(g);
+            @* Tỉ giá lúc tính của bảng giá này, đặt ngay trên bảng để dễ quan sát. *@
+            <div class="rate-info mb-2">
+                <span class="text-muted">@L["Result.RateLabel"]</span>
+                <span class="fw-bold">1 USD = @Fmt.Money(g.Config.UsdRate) VND</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm align-middle mb-0 result-table rate-table">
+                    <thead>
+                        @* Dòng trên: phần cộng thêm (+5%) trên cột USD. *@
+                        <tr>
+                            <th class="sticky-col"></th>
+                            <th></th>
+                            <th></th>
+                            <th></th>
+                            <th class="price-pct">+@Fmt.Num(g.Config.UsdMarkupPercent)%</th>
+                        </tr>
+                        <tr>
+                            <th class="sticky-col" title="@L["Field.Item"]">@L["Field.Item"]</th>
+                            <th class="rate-name" title="@L["Result.ItemNameTitle"]">@L["Result.ItemName"]</th>
+                            <th title="@L["Result.QuantityPcs"]">@L["Field.Lot"]</th>
+                            <th class="price-col">VND</th>
+                            <th class="price-col">USD</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in g.Rows)
                         {
-                            var vnd = tier.PriceOf(basePrice);
-                            var usd = r.Config.UsdOf(vnd);
-                            <tr class="@(firstTier ? "item-start" : "")">
-                                <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
-                                <td class="text-nowrap">@r.DwgNo</td>
-                                <td class="num">@tier.Quantity</td>
-                                <td class="num">@Fmt.Money(vnd)</td>
-                                <td class="num">@if (usd is not null) { <span class="float-start">$</span>@Fmt.Money2(usd) }</td>
-                            </tr>
-                            firstTier = false;
+                            var basePrice = BomResultViewModel.BasePriceOf(r.CostSum);
+                            var firstTier = true;
+                            foreach (var tier in BomResultViewModel.PriceTiers)
+                            {
+                                var vnd = tier.PriceOf(basePrice);
+                                var usd = r.Config.UsdOf(vnd);
+                                <tr class="@(firstTier ? "item-start" : "")">
+                                    <td class="text-nowrap sticky-col"><a asp-controller="Items" asp-action="Details" asp-route-id="@r.ItemId">@r.ItemNo</a></td>
+                                    <td class="text-nowrap">@r.DwgNo</td>
+                                    <td class="num">@tier.Quantity</td>
+                                    <td class="num">@Fmt.Money(vnd)</td>
+                                    <td class="num">@if (usd is not null) { <span class="float-start">$</span>@Fmt.Money2(usd) }</td>
+                                </tr>
+                                firstTier = false;
+                            }
                         }
-                    }
-                </tbody>
-            </table>
-        </div>
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 </div>
 
